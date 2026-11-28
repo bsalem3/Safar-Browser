@@ -313,6 +313,16 @@ function isTabWc(id) {
   if (!id) return false;
   try { const c = webContents.fromId(id); return !!c && c.getType() === 'webview'; } catch { return false; }
 }
+/* مراحل webRequest الإضافية (اكتمال/خطأ/تحويل/بدء الاستجابة) تكلّف استدعاءً لكل طلب؛ لا نستمع لها إلا إن كانت إضافة تحتاجها */
+const WR_STAGES = ['onCompleted', 'onErrorOccurred', 'onBeforeRedirect', 'onResponseStarted'];
+let wrStagesOn = false;
+function syncWrStages() {
+  const want = !!compat && compat.hasWebRequest();
+  if (want === wrStagesOn) return;
+  wrStagesOn = want;
+  const ses = mainSes();
+  for (const ev of WR_STAGES) ses.webRequest[ev](want ? (d) => { if (compat) compat.webRequest(ev, d, { responseHeaders: d.responseHeaders }); } : null);
+}
 function setupSession(ses) {
   if (wired.has(ses)) return;
   wired.add(ses);
@@ -449,12 +459,12 @@ function setupSession(ses) {
     const kinds = permKinds(perm, details && details.mediaType ? { mediaTypes: [details.mediaType] } : details);
     if (!kinds) return false;
     const host = siteKey(hostOfUrl((details && details.requestingUrl) || origin || (wc && wc.getURL()) || ''));
-    return !!host && kinds.every((k) => permGet(ses, host, k) === 'allow');
+    if (!host) return false;
+    // Electron لا يعرف حالة «اسأل»: «ممنوع» يجعل المواقع لا تطلب أصلًا. فنعدّ «اسأل» مسموحًا هنا للموقع والكاميرا والميكروفون،
+    // والطلب الفعلي يمر بشريط سماح/حظر. الإشعارات تبقى «ممنوعة» حتى تسمح بها (وإلا لظهرت دون سؤال)
+    return kinds.every((k) => { const v = permGet(ses, host, k); return v === 'allow' || (v === 'ask' && k !== 'notifications'); });
   });
 
-  for (const [ev, stage] of [['onCompleted', 'onCompleted'], ['onErrorOccurred', 'onErrorOccurred'], ['onBeforeRedirect', 'onBeforeRedirect'], ['onResponseStarted', 'onResponseStarted']]) {
-    ses.webRequest[ev]((d) => { if (compat && ses === mainSes()) compat.webRequest(stage, d, { responseHeaders: d.responseHeaders }); });
-  }
 
   ses.on('will-download', (ev, item, srcWc) => {
     // وضع IDM الخفيف: كل تنزيل يُرسل إلى IDM مباشرة (بلا إضافة ولا مراقبة للطلبات)
@@ -734,7 +744,7 @@ app.on('web-contents-created', (e, contents) => {
   });
   contents.on('did-navigate', (ev, url) => notifyMedia(contents.id, (ev && ev.url) || url));
   contents.on('did-navigate-in-page', (ev, url, isMain) => { if ((ev && ev.isMainFrame) ?? isMain) notifyMedia(contents.id, (ev && ev.url) || url); });
-  contents.on('destroyed', () => { permCancelFor(contents.id); blocked.delete(contents.id); mediaDl.reset(contents.id); });
+  contents.on('destroyed', () => { permCancelFor(contents.id); safeHits.delete(contents.id); certErrs.delete(contents.id); blocked.delete(contents.id); mediaDl.reset(contents.id); });
   contents.on('audio-state-changed', (ev) => {   // أيقونة الصوت على التبويب
     const win = hostOf(contents);
     if (win && !win.isDestroyed()) win.webContents.send('tab-audio', { id: contents.id, audible: !!(ev && ev.audible) });
@@ -2328,13 +2338,14 @@ if (!app.requestSingleInstanceLock()) {
     applyFastStart();
     if (BACKGROUND && !settings.fastStart) { app.quit(); return; }   // إدخال تشغيل قديم بعد إيقاف الخيار
     await compat.start();
+    setInterval(syncWrStages, 3000).unref();   // يتبع تثبيت/إزالة الإضافات التي تراقب الطلبات
     compat.watchCookies();
     try { compat.proxyRestore(true); } catch { /* تجاهل */ }
     try { compat.watchConsole(); } catch { /* تجاهل */ }
-    try { safe = require('./safe').create({ net, dir: path.join(app.getPath('userData'), 'safe') }); } catch { safe = null; }
-    safeSchedule(true);   // القوائم المحفوظة تعمل فورًا، والتحديث بعد 15 ثانية ثم كل ساعة (يُنزَّل فقط ما مضى عليه 6 ساعات)
     // النافذة أولًا، والإضافات تُحمَّل بالتوازي في الخلفية فلا تؤخر ظهور المتصفح
     if (!BACKGROUND) createWindow(false);
+    // قوائم المواقع الخطرة (عشرات آلاف الأسطر): تُقرأ بعد ظهور النافذة فلا تؤخر التشغيل، ثم تُحدَّث بعد 15 ثانية وكل ساعة
+    setImmediate(() => { try { safe = require('./safe').create({ net, dir: path.join(app.getPath('userData'), 'safe') }); } catch { safe = null; } safeSchedule(true); });
     setTimeout(() => { defRegister(false).catch(() => {}); }, 8000);   // تسجيل/تحديث سفر لدى ويندوز بهدوء (مرة لكل مسار)
     if (!BACKGROUND) updSchedule(true);   // فحص التحديثات بعد التشغيل بقليل ثم كل 6 ساعات
     extLoading = (async () => {

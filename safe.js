@@ -14,11 +14,13 @@ const LISTS = [
 const MAX_AGE = 6 * 3600 * 1000;
 
 // يقبل صيغ القوائم الشائعة: domain | 0.0.0.0 domain | ||domain^ | *.domain
+const PLAIN = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 function parse(text) {
   const out = new Set();
   for (let line of String(text).split(/\r?\n/)) {
     line = line.trim();
     if (!line || line[0] === '#' || line[0] === '!' || line.startsWith('@@')) continue;
+    if (PLAIN.test(line)) { if (line.includes('.')) out.add(line.toLowerCase()); continue; }   // الصيغة الأشيع: نطاق مجرد (أسرع بكثير)
     line = line.replace(/^(0\.0\.0\.0|127\.0\.0\.1)\s+/, '').replace(/^\|\|/, '').replace(/^\*\./, '');
     line = line.replace(/[\^$].*$/, '').replace(/\s.*$/, '').toLowerCase();
     if (!line || line.includes('/') || line === 'localhost' || line === '0.0.0.0') continue;

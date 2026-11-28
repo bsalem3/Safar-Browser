@@ -1,6 +1,6 @@
 {
   "name": "safar-browser",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "سفر — متصفح خاص وحديث بدون تتبّع | Safar — a private, modern browser",
   "main": "main.js",
   "author": "Safar",
