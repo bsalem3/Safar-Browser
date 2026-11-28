@@ -35,6 +35,12 @@ settings.json (settings) · bookmarks.json (bookmarks) · history.json (history)
 - Private browsing windows (Ctrl+Shift+N): in-memory session with no history and no files
 - Tabs: reopen closed tab (Ctrl+Shift+T), pin tab (saved with the session), audio icon on the tab with one-click mute, and a right-click menu (duplicate, close others/next…).
 - Local files: open Windows paths (C:\…) and file:// links, plus a built-in PDF viewer. Local file pages are isolated as in Chrome (they cannot read other files).
+- Drag tabs to reorder them, and a card on tab hover showing memory usage.
+- Protection from dangerous sites: phishing and malware lists (PhishTank, OpenPhish and URLhaus via malware-filter) are downloaded and checked locally, with a warning page and an option to continue.
+- Memory saving: unused tabs are suspended (15 minutes to 2 hours) with navigation history and scroll position restored, and restored tabs are loaded only when opened. Task Manager with Shift+Esc.
+- Shield menu: the number of items blocked on the page, with a switch to turn off tracker blocking for a specific site.
+- Site information from the lock icon: connection status, per-site permissions (location, camera, microphone, notifications, sound), cookie count, and clearing site data. When a permission is requested, an "Allow / Block" bar appears, and the default for each permission ("Ask" or "Always block") is set in Privacy settings.
+- Import from Chrome, Edge, Brave, Vivaldi and Opera (bookmarks, history and passwords), and import passwords from a CSV file.
 - Automatic updates from GitHub Releases (bsalem3/Safar-Browser): checks after launch and every 6 hours, downloads in the background with SHA-256 verification, and installs silently on close or with an "Update" button. To publish: create a Release with a tag such as v1.1.0 and upload Safar-Setup-1.1.0.exe to it (the repository must be public).
 - Option to clear data on exit
 
