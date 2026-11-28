@@ -524,3 +524,34 @@ body.bmdragging #scrim { pointer-events: none; }
 #tabcard .tc-mem { font-size: 12px; color: var(--muted); }
 #tabcard .tc-mem:empty { display: none; }
 #tabcard .tc-host:empty { display: none; }
+/* سحب التبويبات */
+.tab.dragging { background: var(--bar); color: var(--text); box-shadow: 0 0 0 1px var(--line); z-index: 2; }
+body.tabdragging, body.tabdragging * { cursor: grabbing !important; }
+/* صفحة تحذير المواقع الخطرة */
+#errpage:has(.danger) { background: #b3261e; color: #fff; }
+.err-inner.danger { max-width: 560px; text-align: start; }
+.err-inner.danger h2 { font-size: 26px; }
+.err-inner.danger p { color: rgba(255,255,255,.9); line-height: 1.7; }
+.err-inner.danger code { color: #fff; background: rgba(0,0,0,.18); padding: 2px 8px; border-radius: 6px; }
+.err-inner.danger .err-actions { justify-content: flex-start; }
+.err-inner.danger .btn { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.35); }
+.err-inner.danger .btn.primary { background: #fff; color: #b3261e; border-color: #fff; }
+.dz-ic .ic { width: 54px; height: 54px; color: #fff; margin-bottom: 8px; }
+.dz-more { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.3); }
+.linkbtn { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
+/* التبويبات المعلّقة */
+.tab.discarded .tfav { opacity: .5; filter: grayscale(.6); }
+.tab.discarded .ttl { opacity: .75; }
+/* مدير المهام */
+.dlg.tm { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 80px); display: flex; flex-direction: column; }
+.tm-head { display: flex; align-items: center; justify-content: space-between; }
+.tm-head h3 { margin: 0; }
+.tm-cols, .tm-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 70px 64px 70px; gap: 10px; align-items: center; padding: 6px 10px; font-size: 13px; }
+.tm-cols { color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); margin-top: 10px; }
+.tm-list { overflow: auto; min-height: 120px; }
+.tm-row { border-radius: 8px; }
+.tm-row:hover { background: var(--hover); }
+.tm-row.dim { color: var(--muted); }
+.tm-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-row .btn.sm { padding: 3px 10px; }
+.tm-total { margin-top: 8px; }

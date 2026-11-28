@@ -97,6 +97,9 @@ const DEFAULTS = {
   fastStart: false,
   hardwareAcceleration: true,
   autoUpdate: true,
+  safeBrowsing: true,
+  memorySaver: true,
+  memorySaverMin: 30,
   restoreOnce: false,
   idmLite: false,
   defaultAsk: true,
@@ -287,6 +290,10 @@ async function applyProxy(cfg) {
 const offDocs = new Map();   // مستندات offscreen: معرّف الإضافة -> نافذة مخفية
 let compat = null;   // طبقة توافق الإضافات (تُنشأ بعد تعريف سجل الإضافات)
 const wired = new WeakSet();
+/* ───────────── الحماية من المواقع الخطرة (قوائم محلية) ───────────── */
+const safeHits = new Map();   // معرّف الصفحة -> آخر رابط حُجب فيها (لعرض صفحة التحذير)
+const safeAllow = new Set();  // مواقع اختار المستخدم المتابعة إليها (لهذه الجلسة فقط، كما في Chrome)
+let safe = null;
 function isTabWc(id) {
   if (!id) return false;
   try { const c = webContents.fromId(id); return !!c && c.getType() === 'webview'; } catch { return false; }
@@ -304,6 +311,18 @@ function setupSession(ses) {
     // صفحة ملف محلي لا تقرأ ملفات أخرى بـ fetch/XHR (كما في Chrome). العرض والصور والسكربتات المرتبطة مسموحة
     if (u.protocol === 'file:') return cb({ cancel: (d.resourceType === 'xhr' || d.resourceType === 'subFrame') && isTabWc(d.webContentsId) });
     if (!/^(https?|wss?):$/.test(u.protocol)) return cb({});
+    if (settings.safeBrowsing && safe) {
+      const kind = !safeAllow.has(u.hostname) && safe.check(u.hostname);
+      if (kind) {
+        if (d.resourceType === 'mainFrame') {
+          safeHits.set(d.webContentsId, { url: d.url, kind, t: Date.now() });
+          // الإلغاء قبل الاتصال لا يُطلق دائمًا did-fail-load في الصفحة، فنبلغ الواجهة مباشرة لتعرض صفحة التحذير
+          try { const wc = webContents.fromId(d.webContentsId); const w = wc && hostOf(wc); if (w && !w.isDestroyed()) w.webContents.send('safe-blocked', { id: d.webContentsId, url: d.url, kind }); } catch { /* تجاهل */ }
+        }
+        else countBlocked(d.webContentsId);
+        return cb({ cancel: true });
+      }
+    }
     if (settings.blockTrackers && isTracker(u.hostname)) {
       countBlocked(d.webContentsId);
       return cb({ cancel: true });
@@ -633,6 +652,7 @@ function shortcutFor(input) {
   if (input.alt && !ctrl) {
     return ({ arrowleft: 'back', arrowright: 'forward', home: 'home' })[k] || null;
   }
+  if (k === 'escape' && input.shift && !ctrl && !input.alt) return 'task-manager';
   if (k === 'f5') return 'reload';
   if (k === 'f12') return 'devtools';
   if (k === 'f11') return 'fullscreen';
@@ -813,6 +833,14 @@ function createWindow(isPrivate = false) {
     const part = params.partition || '';
     if (part !== 'persist:safar' && !part.startsWith('safar-private-')) params.partition = 'persist:safar';
     if (params.src && !/^(https?:|file:|about:blank|safar-source:)/i.test(params.src)) ev.preventDefault();
+    // تبويب معلّق يعود: نستعيد سجل تنقّله كاملًا (رجوع/تقدّم وموضع التمرير) بدل تحميل الصفحة وحدها
+    const rm = /^about:blank#safar-restore-([0-9a-f]{16})$/.exec(params.src || '');
+    if (rm && histStash.has(rm[1])) { params.src = ''; (win.__rq = win.__rq || []).push(rm[1]); }
+  });
+  win.webContents.on('did-attach-webview', (ev, g) => {
+    const tok = win.__rq && win.__rq.shift(); if (!tok) return;
+    const h = histStash.get(tok); histStash.delete(tok);
+    if (h) g.navigationHistory.restore(h).catch(() => { if (h.entries[h.index]) g.loadURL(h.entries[h.index].url).catch(() => {}); });
   });
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -875,6 +903,7 @@ handle('settings:set', (e, patch) => {
   if (patch && 'fastStart' in patch) applyFastStart();
   if (patch && 'idmLite' in patch) idmLiteApply(!!patch.idmLite).catch(() => {});
   if (patch && 'autoUpdate' in patch) updSchedule(true);
+  if (patch && 'safeBrowsing' in patch) safeSchedule(true);
   if (patch && ('spellcheck' in patch || 'spellLangs' in patch)) spellReset();
   for (const wc of webContents.getAllWebContents()) {
     if (wc.getType() === 'webview') {
@@ -1086,6 +1115,54 @@ handle('pw:delete', (e, id) => {
   pwTouch();
   pwStore(pwLoad().filter((x) => x.id !== id));
   return true;
+});
+
+/* ───────────── الاستيراد من متصفح آخر ───────────── */
+const importer = require('./importer');
+function pwMerge(items) {
+  const list = pwLoad(); let n = 0;
+  const key = (x) => hostFromSite(x.site) + '|' + String(x.user || '').toLowerCase();
+  const have = new Map(list.map((x) => [key(x), x]));
+  for (const it of items) {
+    const rec = { site: String(it.site || '').slice(0, 300), user: String(it.user || '').slice(0, 300), password: String(it.password || '').slice(0, 1000) };
+    if (!rec.site || !rec.password) continue;
+    const old = have.get(key(rec));
+    if (old) { if (old.password !== rec.password) { old.password = rec.password; old.u = Date.now(); n++; } continue; }
+    const r = { id: crypto.randomUUID(), ...rec, u: Date.now() }; list.push(r); have.set(key(r), r); n++;
+  }
+  if (n) pwStore(list);
+  return n;
+}
+handle('import:detect', () => { try { return importer.detect(); } catch { return []; } });
+handle('import:run', async (e, o = {}) => {
+  const res = {};
+  const bid = String(o.browser || ''); const pdir = String(o.profile || '');
+  try {
+    if (o.bm) res.bookmarks = importer.bookmarks(bid, pdir, { barHasItems: readJSON(FILES.bookmarks, []).some((b) => (b.parent || 'bar') === 'bar') });
+    if (o.hist) {
+      const inc = importer.history(bid, pdir);
+      const seen = new Set(history.map((h) => h.url)); let n = 0;
+      for (const h of inc) if (!seen.has(h.url)) { seen.add(h.url); history.push({ id: crypto.randomUUID(), url: h.url, title: h.title, t: h.t }); n++; }
+      history.sort((a, b) => b.t - a.t); if (history.length > 3000) history.length = 3000;
+      writeJSON(FILES.history, history); res.history = n;
+    }
+    if (o.pw) {
+      if (!pwOk() || !pwUnlocked()) res.pwLocked = true;
+      else { const r = await importer.passwords(bid, pdir); pwTouch(); res.passwords = pwMerge(r.list); res.pwSkipped = r.locked; }
+    }
+  } catch (err) { res.error = String((err && err.message) || err).slice(0, 120); }
+  return res;
+});
+handle('pw:importCsv', async (e) => {
+  if (!pwOk() || !pwUnlocked()) return { error: 'locked' };
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try {
+    const items = importer.parseCsv(fs.readFileSync(r.filePaths[0], 'utf8'));
+    pwTouch();
+    return { passwords: pwMerge(items), found: items.length };
+  } catch { return { error: 'read' }; }
 });
 
 // مسح البيانات
@@ -1406,6 +1483,92 @@ handle('tab:mem', (e, id) => {
   const shared = webContents.getAllWebContents().filter((c) => !c.isDestroyed() && c.getType() === 'webview' && c.getOSProcessId() === pid).length;
   return { bytes: kb * 1024, shared };
 });
+/* ───────────── توفير الذاكرة: سجل تنقّل التبويب قبل تعليقه ───────────── */
+const histStash = new Map();
+const histOk = (u) => typeof u === 'string' && /^(https?|file):/i.test(u) && u.length < 8192;
+handle('tab:histGet', (e, id) => {
+  const wc = mediaWc(id); if (!wc || wc.getType() !== 'webview') return null;
+  try {
+    const nh = wc.navigationHistory; let entries = nh.getAllEntries(); let index = nh.getActiveIndex();
+    const keep = entries.map((x, i) => [x, i]).filter(([x]) => histOk(x.url));
+    if (!keep.length) return null;
+    let ni = keep.findIndex(([, i]) => i === index); if (ni < 0) ni = keep.length - 1;
+    entries = keep.map(([x]) => ({ url: x.url, title: String(x.title || '').slice(0, 300), pageState: x.pageState }));
+    if (entries.length > 50) { const cut = Math.max(0, Math.min(ni - 25, entries.length - 50)); entries = entries.slice(cut, cut + 50); ni -= cut; }
+    index = ni;
+    return { entries, index };
+  } catch { return null; }
+});
+handle('tab:histStash', (e, h) => {
+  if (!h || !Array.isArray(h.entries) || !h.entries.length || !h.entries.every((x) => x && histOk(x.url))) return null;
+  const index = Math.max(0, Math.min(Number(h.index) || 0, h.entries.length - 1));
+  const tok = crypto.randomBytes(8).toString('hex');
+  histStash.set(tok, { entries: h.entries.slice(0, 50).map((x) => ({ url: x.url, title: String(x.title || ''), ...(typeof x.pageState === 'string' ? { pageState: x.pageState } : {}) })), index });
+  setTimeout(() => histStash.delete(tok), 60000);
+  return tok;
+});
+
+/* ───────────── مدير المهام (Shift+Esc) ───────────── */
+handle('tm:list', () => {
+  const ms = app.getAppMetrics();
+  const byPid = new Map();
+  const row = (pid) => { if (!byPid.has(pid)) byPid.set(pid, { pid, kind: '', names: [], ids: [] }); return byPid.get(pid); };
+  const extNames = new Map();
+  try { const se = mainSes(); for (const x of (se.extensions || se).getAllExtensions()) extNames.set(x.id, x.name); } catch { /* تجاهل */ }
+  for (const wc of webContents.getAllWebContents()) {
+    if (wc.isDestroyed()) continue;
+    let pid = 0; try { pid = wc.getOSProcessId(); } catch { /* تجاهل */ }
+    if (!pid) continue;
+    const r = row(pid); const tp = wc.getType(); const u = wc.getURL() || '';
+    const ext = /^chrome-extension:\/\/([a-p]{32})/.exec(u);
+    if (tp === 'webview') { r.kind = r.kind === 'ext' ? r.kind : 'tab'; r.names.push(wc.getTitle() || u); r.ids.push(wc.id); }
+    else if (ext) { r.kind = 'ext'; const n = extNames.get(ext[1]) || ext[1]; if (!r.names.includes(n)) r.names.push(n); }
+    else if (chromeIds.has(wc.id)) { if (!r.kind) r.kind = 'ui'; }
+  }
+  const out = [];
+  for (const m of ms) {
+    const mem = ((m.memory && (m.memory.privateBytes || m.memory.workingSetSize)) || 0) * 1024;
+    const cpu = (m.cpu && m.cpu.percentCPUUsage) || 0;
+    const r = byPid.get(m.pid);
+    let kind = r && r.kind; let names = r ? r.names : [];
+    if (!kind) {
+      if (m.type === 'Browser') kind = 'browser';
+      else if (m.type === 'GPU') kind = 'gpu';
+      else if (m.type === 'Utility') { kind = 'utility'; names = [m.name || m.serviceName || 'Utility']; }
+      else kind = 'other';
+    }
+    out.push({ pid: m.pid, kind, names, mem, cpu, killable: kind === 'tab' });
+  }
+  const order = { browser: 0, gpu: 1, ui: 2, tab: 3, ext: 4, utility: 5, other: 6 };
+  out.sort((a, b) => (order[a.kind] - order[b.kind]) || (b.mem - a.mem));
+  return out;
+});
+handle('tm:kill', (e, pid) => {
+  let n = 0;
+  for (const wc of webContents.getAllWebContents()) {
+    if (wc.isDestroyed() || wc.getType() !== 'webview') continue;
+    try { if (wc.getOSProcessId() === Number(pid)) { wc.forcefullyCrashRenderer(); n++; } } catch { /* تجاهل */ }
+  }
+  return n;
+});
+
+handle('safe:why', (e, id, url) => {
+  const h = safeHits.get(Number(id));
+  if (!h || Date.now() - h.t > 120000) return null;
+  try { if (url && new URL(url).hostname !== new URL(h.url).hostname) return null; } catch { return null; }
+  return { url: h.url, kind: h.kind };
+});
+handle('safe:proceed', (e, url) => {
+  try { const u = new URL(url); if (!/^https?:$/.test(u.protocol)) return false; safeAllow.add(u.hostname); return true; } catch { return false; }
+});
+handle('safe:status', () => ({ on: !!settings.safeBrowsing, ...(safe ? safe.status() : { count: 0, updated: 0 }) }));
+handle('safe:refresh', async () => (safe ? { on: !!settings.safeBrowsing, ...(await safe.refresh(true)) } : null));
+let safeTimer = null;
+function safeSchedule(first) {
+  clearTimeout(safeTimer);
+  if (!safe || !settings.safeBrowsing) return;
+  safeTimer = setTimeout(() => { safe.refresh(false).finally(() => safeSchedule(false)); }, first ? 15000 : 3600 * 1000);
+}
 handle('update:state', () => updState(updater.state));
 handle('update:check', async () => { if (!UPDATE_ON) return updState(updater.state); await updater.check(true); return updState(updater.state); });
 handle('update:restart', () => {
@@ -1857,6 +2020,8 @@ if (!app.requestSingleInstanceLock()) {
     compat.watchCookies();
     try { compat.proxyRestore(true); } catch { /* تجاهل */ }
     try { compat.watchConsole(); } catch { /* تجاهل */ }
+    try { safe = require('./safe').create({ net, dir: path.join(app.getPath('userData'), 'safe') }); } catch { safe = null; }
+    safeSchedule(true);   // القوائم المحفوظة تعمل فورًا، والتحديث بعد 15 ثانية ثم كل ساعة (يُنزَّل فقط ما مضى عليه 6 ساعات)
     // النافذة أولًا، والإضافات تُحمَّل بالتوازي في الخلفية فلا تؤخر ظهور المتصفح
     if (!BACKGROUND) createWindow(false);
     setTimeout(() => { defRegister(false).catch(() => {}); }, 8000);   // تسجيل/تحديث سفر لدى ويندوز بهدوء (مرة لكل مسار)

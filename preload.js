@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
-const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state'];
+const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state', 'safe-blocked'];
 
 contextBridge.exposeInMainWorld('safar', {
   platform: process.platform,
@@ -90,6 +90,17 @@ contextBridge.exposeInMainWorld('safar', {
   clearData: (o) => inv('data:clear', o),
   getSession: () => inv('session:get'),
   tabMem: (id) => inv('tab:mem', id),
+  importDetect: () => inv('import:detect'),
+  importRun: (o) => inv('import:run', o),
+  pwImportCsv: () => inv('pw:importCsv'),
+  tabHistGet: (id) => inv('tab:histGet', id),
+  tabHistStash: (h) => inv('tab:histStash', h),
+  tmList: () => inv('tm:list'),
+  tmKill: (pid) => inv('tm:kill', pid),
+  safeWhy: (id, url) => inv('safe:why', id, url),
+  safeProceed: (url) => inv('safe:proceed', url),
+  safeStatus: () => inv('safe:status'),
+  safeRefresh: () => inv('safe:refresh'),
   updateState: () => inv('update:state'),
   updateCheck: () => inv('update:check'),
   updateRestart: () => inv('update:restart'),

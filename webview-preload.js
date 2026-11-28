@@ -320,3 +320,13 @@ ipcRenderer.on('safar:fill', (_e, { username, password }) => {
     hit = null; schedule(30);
   });
 })();
+
+// توفير الذاكرة: لا يُعلَّق تبويب كتب فيه المستخدم شيئًا لم يُرسل بعد
+if (window === window.top) {
+  let dirty = false;
+  document.addEventListener('input', (e) => {
+    if (dirty || !e.isTrusted) return;
+    const el = e.target;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) { dirty = true; ipcRenderer.sendToHost('safar:dirty'); }
+  }, true);
+}

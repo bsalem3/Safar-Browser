@@ -56,6 +56,7 @@
     power: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
     openf: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     play: '<path d="M7 4.5v15l12-7.5z"/>',
+    cpu: '<path d="M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
     vol: '<path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
     volx: '<path d="M4 9h4l5-4v14l-5-4H4zM17 9.5l5 5M22 9.5l-5 5"/>',
     undo: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
@@ -156,13 +157,17 @@
       id: nextId++, title: '', url: '', favicon: '', loading: false, ready: false, isNew: true,
       error: null, blocked: 0, wcId: null, zoom: null, requested: '', canBack: false, canForward: false,
       hasLogin: false, matches: [], pendingSave: null, internal: opts.internal || null, extHidden: '',
-      pinned: !!opts.pinned, audible: false, muted: false
+      pinned: !!opts.pinned, audible: false, muted: false, lastActive: Date.now(), discarded: false, dirty: false, hist: null
     };
     if (tab.internal) tab.isNew = false;
     if (Number.isInteger(opts.index)) tabs.splice(Math.max(0, Math.min(opts.index, tabs.length)), 0, tab);
     else if (opts.after) { const i = tabs.indexOf(opts.after); tabs.splice(i < 0 ? tabs.length : i + 1, 0, tab); }
     else tabs.push(tab);
     orderTabs();
+    if (opts.lazy && url && opts.activate === false) {   // تبويب مستعاد لا يُحمَّل حتى تفتحه (تشغيل أسرع وذاكرة أقل)
+      tab.wv = document.createElement('webview'); tab.discarded = true; tab.isNew = false; tab.url = url; tab.requested = url;
+      renderTabs(); return tab;
+    }
     mountWebview(tab);
     if (url) navigate(tab, url);
     if (opts.activate !== false) activate(tab.id);
@@ -198,6 +203,9 @@
   function closeSplit() { split = null; activate(activeId); }
 
   function activate(id) {
+    const prev = cur(); if (prev && prev.id !== id) prev.lastActive = Date.now();
+    const nt = tabs.find((x) => x.id === id);
+    if (nt) { nt.lastActive = Date.now(); if (nt.discarded) undiscard(nt); }
     activeId = id;
     const sp = inSplit(id);
     for (const tb of tabs) {
@@ -210,6 +218,34 @@
     $('#splitBar').hidden = !sp;
     renderTabs(); updateToolbar(); renderNtp(); closeSuggest();
   }
+
+  /* ───── توفير الذاكرة: تعليق التبويبات غير المستخدمة منذ مدة، وإعادتها بسجل تنقّلها عند فتحها ───── */
+  const canDiscard = (tb) => !!tb && tb.id !== activeId && !inSplit(tb.id) && !tb.discarded && tb.ready && !tb.isNew && !tb.internal
+    && !tb.audible && !tb.muted && !tb.loading && !tb.dirty && !tb.error && /^(https?|file):/i.test(tb.url || '');
+  async function discardTab(tb) {
+    if (!canDiscard(tb)) return false;
+    const hist = await api.tabHistGet(tb.wcId).catch(() => null);
+    if (!canDiscard(tb)) return false;
+    tb.hist = hist; tb.wv.remove();
+    tb.wv = document.createElement('webview');   // عنصر فارغ غير مركّب: لا عملية ولا ذاكرة
+    Object.assign(tb, { ready: false, wcId: null, discarded: true, loading: false, audible: false, canBack: false, canForward: false });
+    renderTabs();
+    return true;
+  }
+  function undiscard(tb) {
+    tb.discarded = false;
+    const hist = tb.hist; tb.hist = null;
+    mountWebview(tb);
+    tb.loading = true; tb.dirty = false;
+    const plain = () => tb.wv.setAttribute('src', tb.url || 'about:blank');
+    if (hist && hist.entries && hist.entries.length) api.tabHistStash(hist).then((tok) => { if (tok) tb.wv.setAttribute('src', 'about:blank#safar-restore-' + tok); else plain(); }).catch(plain);
+    else plain();
+  }
+  setInterval(() => {
+    if (S.memorySaver === false) return;
+    const lim = (Number(S.memorySaverMin) || 30) * 60000; const now = Date.now();
+    for (const tb of tabs) if (now - (tb.lastActive || now) > lim) discardTab(tb);
+  }, 60000);
 
   /* المثبّتة أولًا دائمًا (ترتيب ثابت داخل كل مجموعة) */
   function orderTabs() {
@@ -320,10 +356,11 @@
     wv.addEventListener('did-start-loading', () => { tab.loading = true; tab.error = null; sync(); });
     wv.addEventListener('did-stop-loading', () => { tab.loading = false; sync(); });
     wv.addEventListener('did-start-navigation', (e) => {
-      if (e.isMainFrame && !e.isInPlace) { tab.blocked = 0; tab.hasLogin = false; tab.matches = []; if (live()) updateToolbar(); }
+      if (e.isMainFrame && !e.isInPlace) { tab.blocked = 0; tab.hasLogin = false; tab.dirty = false; tab.matches = []; if (live()) updateToolbar(); }
     });
     wv.addEventListener('ipc-message', (e) => {
       if (e.channel === 'safar:credentials') onCredentials(tab, e.args[0]);
+      else if (e.channel === 'safar:dirty') tab.dirty = true;
       else if (e.channel === 'safar:form-state') { tab.hasLogin = !!(e.args[0] && e.args[0].password); refreshMatches(tab); }
     });
     const onNav = (e) => {
@@ -349,7 +386,20 @@
     wv.addEventListener('did-fail-load', (e) => {
       if (!e.isMainFrame || e.errorCode === -3) return;
       tab.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL };
-      tab.loading = false; sync(); renderError();
+      tab.loading = false; sync();
+      if (e.errorCode === -20) {   // حُجب: هل السبب أنه موقع خطر؟
+        const err = tab.error;
+        api.safeWhy(tab.wcId, e.validatedURL).then((w) => { if (w && tab.error === err) { err.safe = w.kind; err.url = w.url; } if (live()) renderError(); }).catch(() => { if (live()) renderError(); });
+        return;
+      }
+      if (live()) renderError();
+    });
+    wv.addEventListener('render-process-gone', (e) => {
+      if (tab.discarded) return;
+      const d = e.details || {};
+      if (d.reason === 'clean-exit') return;
+      tab.error = { code: d.reason === 'killed' ? 'killed' : 'crashed', desc: t('err_crashed'), url: tab.url, crashed: true };
+      tab.loading = false; tab.audible = false; sync(); if (live()) renderError();
     });
     wv.addEventListener('found-in-page', (e) => {
       const r = e.result || {};
@@ -373,7 +423,7 @@
         n.innerHTML = `<span class="tfav"></span><span class="ttl"></span><button class="taud" hidden></button><button class="tclose">${icon('x')}</button>`;
         [n._fav, n._ttl, n._aud, n._cls] = n.children;
       }
-      const cls = `tab ${tb.id === activeId ? 'active' : ''} ${inSplit(tb.id) ? 'insplit' : ''} ${tb.pinned ? 'pinned' : ''}`;
+      const cls = `tab ${tb.id === activeId ? 'active' : ''} ${inSplit(tb.id) ? 'insplit' : ''} ${tb.pinned ? 'pinned' : ''} ${tb.discarded ? 'discarded' : ''}`;
       if (n.className !== cls) n.className = cls;
       const title = tabTitle(tb);
       if (n._t !== title) { n._t = title; n.setAttribute('aria-label', title); n._ttl.textContent = title; }
@@ -454,18 +504,39 @@
     </div>`;
   }
 
+  const safeInfo = (ss) => {
+    if (!ss || !ss.count) return t('safe_none');
+    const d = ss.updated ? new Date(ss.updated).toLocaleString(S.language === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    return t('safe_info', { n: ss.count.toLocaleString('en-US'), d });
+  };
+  function renderDanger(tb) {
+    const host = hostname(tb.error.url) || tb.error.url;
+    const ph = tb.error.safe === 'phish';
+    $('#errpage').innerHTML = `<div class="err-inner danger">
+      <div class="dz-ic">${icon('alert')}</div>
+      <h2>${esc(t(ph ? 'safe_phish_t' : 'safe_mal_t'))}</h2>
+      <p>${esc(t(ph ? 'safe_phish_d' : 'safe_mal_d', { host }))}</p>
+      <p><code>${esc(host)}</code></p>
+      <div class="err-actions"><button class="btn primary" data-act="safeBack">${esc(t('safe_back'))}</button>
+        <button class="btn" data-act="safeMore">${esc(t('safe_details'))}</button></div>
+      <div class="dz-more" hidden><p>${esc(t('safe_src'))}</p>
+        <button class="linkbtn" data-act="safeProceed">${esc(t('safe_proceed', { host }))}</button></div></div>`;
+    $('#errpage').hidden = false;
+  }
   function renderError() {
     const tb = cur();
     if (!tb || !tb.error) return;
+    if (tb.error.safe) return renderDanger(tb);
     const host = hostname(tb.error.url) || tb.error.url;
     let httpOffer = false;
     try {
       httpOffer = /^http:/i.test(tb.requested) && /^https:/i.test(tb.error.url) && hostname(tb.requested) === hostname(tb.error.url);
     } catch { /* تجاهل */ }
+    const cr = !!tb.error.crashed;
     $('#errpage').innerHTML = `<div class="err-inner">
-      <h2>${esc(t('err_title'))}</h2>
-      <p>${esc(t('err_desc', { host }))}</p>
-      <p><code>${esc(tb.error.desc || '')} (${esc(tb.error.code)})</code></p>
+      <h2>${esc(t(cr ? 'err_crashed_t' : 'err_title'))}</h2>
+      <p>${esc(cr ? t(tb.error.code === 'killed' ? 'err_killed_d' : 'err_crashed_d') : t('err_desc', { host }))}</p>
+      ${cr ? '' : `<p><code>${esc(tb.error.desc || '')} (${esc(tb.error.code)})</code></p>`}
       ${httpOffer ? `<p>${esc(t('err_http_d'))}</p>` : ''}
       <div class="err-actions">
         <button class="btn primary" data-act="retry">${esc(t('err_retry'))}</button>
@@ -717,6 +788,7 @@
       mi('fullscreen', 'expand', t('m_fullscreen'), '<em>F11</em>'),
       mi('find', 'search', t('m_find'), '<em>Ctrl+F</em>'),
       mi('print', 'print', t('m_print'), '<em>Ctrl+P</em>'),
+      mi('taskManager', 'cpu', t('m_tm'), '<em>Shift+Esc</em>'),
       mi('devtools', 'code', t('m_devtools'), '<em>F12</em>'),
       '<div class="msep"></div>',
       mi('panel', 'settings', t('m_settings'), '<em>Ctrl+,</em>', 'general'),
@@ -882,6 +954,7 @@
       ${row(t('fast_start'), t('fast_start_d'), sw('fastStart'))}
       ${row(t('ask_download'), t('ask_download_d'), sw('askDownloadLocation'))}
       ${row(t('gm_title'), t('gm_desc'), sel('googleMode', [['chrome', t('gm_chrome')], ['firefox', t('gm_firefox')]]))}
+      ${row(t('ms_title'), t('ms_d'), sw('memorySaver') + (S.memorySaver !== false ? ' ' + sel('memorySaverMin', [['15', t('ms_m', { n: 15 })], ['30', t('ms_m', { n: 30 })], ['60', t('ms_h', { n: 1 })], ['120', t('ms_h', { n: 2 })]]) : ''))}
       ${row(t('gpu_title'), t('gpu_desc') + (g ? ' · ' + t(g.active ? 'gpu_on' : 'gpu_off') + ' · ' + t(g.video ? 'gpu_vd_on' : 'gpu_vd_off') : ''), sw('hardwareAcceleration') +
         (g && g.boot !== (S.hardwareAcceleration !== false) ? ` <button class="btn primary sm" data-act="relaunch">${esc(t('relaunch'))}</button>` : ''))}
       ${row(t('gpu_diag'), t('gpu_diag_d'), `<button class="btn sm" data-act="diagPage" data-arg="gpu">${esc(t('gpu_diag_gpu'))}</button> <button class="btn sm" data-act="diagPage" data-arg="media">${esc(t('gpu_diag_media'))}</button>`)}`; },
@@ -900,7 +973,9 @@
       ${row(t('show_bmbar'), t('show_bmbar_d'), sw('showBookmarksBar'))}
       ${row(t('default_zoom'), '', sel('defaultZoom', [80, 90, 100, 110, 125, 150, 175, 200].map((z) => [z, z + '%'])))}`,
 
-    privacy: async () => `<h3>${esc(t('s_privacy'))}</h3>
+    privacy: async () => { const ss = await api.safeStatus().catch(() => null); return `<h3>${esc(t('s_privacy'))}</h3>
+      ${row(t('safe_title'), t('safe_d'), sw('safeBrowsing'))}
+      ${S.safeBrowsing !== false ? row(t('safe_lists'), safeInfo(ss), `<button class="btn sm" data-act="safeRefresh">${esc(t('safe_refresh'))}</button>`) : ''}
       ${row(t('p_trackers'), t('p_trackers_d'), sw('blockTrackers'))}
       ${row(t('p_https'), t('p_https_d'), sw('httpsOnly'))}
       ${row(t('p_gpc'), t('p_gpc_d'), sw('sendGpc'))}
@@ -915,7 +990,7 @@
       ${row(t('perm_media'), '', sw('perm.media'))}
       ${row(t('perm_notif'), '', sw('perm.notifications'))}
       ${row(t('perm_clip'), '', sw('perm.clipboard'))}
-      <div class="toolbar-row" style="margin-top:22px"><button class="btn danger" data-act="clearData">${icon('trash')}${esc(t('clear_data'))}</button></div>`,
+      <div class="toolbar-row" style="margin-top:22px"><button class="btn danger" data-act="clearData">${icon('trash')}${esc(t('clear_data'))}</button></div>`; },
 
     passwords: async () => {
       if (!(await api.pwAvailable())) return `<h3>${esc(t('s_passwords'))}</h3><p class="note warn">${esc(t('pw_unavailable'))}</p>`;
@@ -977,9 +1052,18 @@
     },
 
     backup: async () => {
-      if (!(await api.pwAvailable())) return `<h3>${esc(t('s_backup'))}</h3><p class="note warn">${esc(t('bk_err_nokey'))}</p>`;
+      const brs = await api.importDetect().catch(() => []);
+      const opts = brs.flatMap((b) => b.profiles.map((p) => [`${b.id}|${p.dir}`, b.profiles.length > 1 ? `${b.name} — ${p.name}` : b.name]));
+      const imp = `<h4>${esc(t('imp_title'))}</h4><p class="note">${esc(t('imp_intro'))}</p>
+        ${opts.length ? row(t('imp_from'), '', `<select id="impSel">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`)
+          + `<div class="bk-list">${[['bm', 'imp_bm'], ['hist', 'imp_hist'], ['pw', 'imp_pw']].map(([k, l]) => `<label class="bk-row"><input type="checkbox" data-imp="${k}" checked><span><b>${esc(t(l))}</b></span></label>`).join('')}</div>`
+          : `<p class="note">${esc(t('imp_none'))}</p>`}
+        <div class="toolbar-row">${opts.length ? `<button class="btn primary" data-act="impRun">${esc(t('imp_run'))}</button>` : ''}<button class="btn" data-act="impCsv">${esc(t('imp_csv'))}</button></div>
+        <p class="note" id="impRes" hidden></p>`;
+      const withImp = (html) => html.replace('</h3>', '</h3>' + imp + `<h4>${esc(t('bk_title2'))}</h4>`);
+      if (!(await api.pwAvailable())) return withImp(`<h3>${esc(t('s_backup'))}</h3><p class="note warn">${esc(t('bk_err_nokey'))}</p>`);
       const st = await api.pwStatus();
-      if (!st.unlocked) return lockHtml(st, 's_backup');
+      if (!st.unlocked) return withImp(lockHtml(st, 's_backup'));
       const info = await api.backupInfo();
       const loc = S.language === 'ar' ? 'ar-u-nu-latn' : 'en-GB';
       const last = info.last ? new Date(info.last).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' }) : t('bk_never');
@@ -987,7 +1071,7 @@
         ['extensions', 'bk_p_extensions'], ['downloads', 'bk_p_downloads']];
       const rows = parts.map(([id, k]) => `<label class="bk-row"><input type="checkbox" data-bk="${id}" ${id === 'history' || id === 'downloads' ? '' : 'checked'}>
         <span><b>${esc(t(k))}</b><small>${esc(id === 'settings' ? '' : t('bk_items', { n: info.counts[id] }))}</small></span></label>`).join('');
-      return `<h3>${esc(t('s_backup'))}</h3><p class="note">${esc(t('bk_intro'))}</p>
+      return `<h3>${esc(t('s_backup'))}</h3>${imp}<h4>${esc(t('bk_title2'))}</h4><p class="note">${esc(t('bk_intro'))}</p>
         ${row(t('bk_last'), '', `<span>${esc(last)}</span>`)}
         <h4>${esc(t('bk_choose'))}</h4><div class="bk-list">${rows}</div>
         ${row(t('bk_pass'), t('bk_pass_note'), '<input type="password" id="bkPass" autocomplete="new-password">')}
@@ -1034,7 +1118,7 @@
       const v = await api.version();
       const sc = [['sc_newtab', 'Ctrl+T'], ['sc_close', 'Ctrl+W'], ['sc_reopen', 'Ctrl+Shift+T'], ['sc_addr', 'Ctrl+L'], ['sc_reload', 'Ctrl+R / F5'],
         ['sc_star', 'Ctrl+D'], ['sc_find', 'Ctrl+F'], ['sc_bar', 'Ctrl+Shift+B'], ['sc_priv', 'Ctrl+Shift+N'],
-        ['sc_nav', 'Alt+← / Alt+→'], ['sc_zoom', 'Ctrl + / Ctrl -'], ['sc_clear', 'Ctrl+Shift+Del']];
+        ['sc_nav', 'Alt+← / Alt+→'], ['sc_zoom', 'Ctrl + / Ctrl -'], ['sc_clear', 'Ctrl+Shift+Del'], ['m_tm', 'Shift+Esc']];
       return `<h3>${esc(t('app'))}</h3><p>${esc(t('about_p1'))}</p><p>${esc(t('about_p2'))}</p>
         <p class="note">${esc(t('version'))}: ${esc(v)}</p>
         <h4>${esc(t('upd_title'))}</h4>
@@ -1408,6 +1492,33 @@
     toast(r && r.ok ? t('media_started') : t('media_err'));
   }
 
+  /* ───────────── مدير المهام ───────────── */
+  let tmTimer = null;
+  function openTaskManager() {
+    const box = $('#modal'); document.body.classList.add('modal-open');
+    box.innerHTML = `<div class="dlg tm"><div class="tm-head"><h3>${esc(t('tm_title'))}</h3><button class="ibtn sm" data-x aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+      <div class="tm-cols"><span>${esc(t('tm_task'))}</span><span>${esc(t('tm_mem'))}</span><span>${esc(t('tm_cpu'))}</span><span>PID</span><span></span></div>
+      <div class="tm-list" id="tmList"></div><p class="note tm-total" id="tmTotal"></p>
+      <p class="note">${esc(t('tm_note'))}</p></div>`;
+    box.hidden = false;
+    const close = () => { clearInterval(tmTimer); tmTimer = null; box.hidden = true; box.innerHTML = ''; box._esc = null; document.body.classList.remove('modal-open'); };
+    $('[data-x]', box).onclick = close; box._esc = close; box.onmousedown = (e) => { if (e.target === box) close(); };
+    const KIND = { browser: 'tm_browser', gpu: 'tm_gpu', ui: 'tm_ui', ext: 'tm_ext', utility: 'tm_util', other: 'tm_other', tab: 'tm_tab' };
+    const draw = async () => {
+      const list = await api.tmList().catch(() => null); if (!list || !$('#tmList')) return;
+      const disc = tabs.filter((x) => x.discarded);
+      const rows = list.map((r) => {
+        const label = r.kind === 'tab' || r.kind === 'ext' ? `${t(KIND[r.kind])}: ${r.names.join('، ')}` : r.kind === 'utility' ? `${t('tm_util')}: ${r.names.join('، ')}` : t(KIND[r.kind]);
+        return `<div class="tm-row"><span class="tm-n" title="${esc(label)}">${esc(label)}</span><span><bdi>${esc(fmtSize(r.mem))}</bdi></span><span><bdi>${r.cpu.toFixed(1)}%</bdi></span><span>${r.pid}</span>
+          <span>${r.killable ? `<button class="btn sm" data-act="tmKill" data-pid="${r.pid}">${esc(t('tm_end'))}</button>` : ''}</span></div>`;
+      }).join('') + disc.map((x) => `<div class="tm-row dim"><span class="tm-n">${esc(t('tm_tab'))}: ${esc(tabTitle(x))}</span><span>${esc(t('tm_suspended'))}</span><span></span><span></span><span></span></div>`).join('');
+      $('#tmList').innerHTML = rows;
+      const tot = list.reduce((a, r) => a + r.mem, 0);
+      $('#tmTotal').innerHTML = esc(t('tm_total', { m: '\u0000' })).replace('\u0000', `<bdi dir="ltr">${esc(fmtSize(tot))}</bdi>`) + (disc.length ? ' · ' + esc(t('tm_saved', { n: disc.length })) : '');
+    };
+    draw(); clearInterval(tmTimer); tmTimer = setInterval(draw, 1500);
+  }
+
   /* ───────────── التحديث التلقائي ───────────── */
   let upd = null;
   const updText = (u) => {
@@ -1464,6 +1575,9 @@
   const ACTIONS = {
     updCheck: async (el) => { el.disabled = true; setUpd({ ...(upd || {}), state: 'checking' }); setUpd(await api.updateCheck().catch(() => upd)); },
     updRestart: async () => { closeMenu(); await saveSessionNow(); await api.setSettings({ restoreOnce: true }).catch(() => {}); if (!(await api.updateRestart().catch(() => false))) { api.setSettings({ restoreOnce: false }).catch(() => {}); toast(t('upd_err')); } },
+    taskManager: () => { closeMenu(); openTaskManager(); },
+    tmKill: async (el) => { el.disabled = true; await api.tmKill(Number(el.dataset.pid)).catch(() => {}); },
+    tmDiscard: async (el) => { const n = Number(el.dataset.id); const tb = tabs.find((x) => x.id === n); if (tb) await discardTab(tb); el.disabled = true; },
     tabReload: (el) => { closeMenu(); const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (tb && tb.ready) tb.wv.reload(); },
     tabDup: (el) => { closeMenu(); const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (tb && tb.url) createTab(tb.url, { after: tb, pinned: tb.pinned }); },
     tabPin: (el) => { closeMenu(); togglePin(Number(el.dataset.id)); },
@@ -1486,6 +1600,16 @@
     findPrev: () => doFind(false),
     findClose: closeFind,
     openUrl: (el) => { createTab(el.dataset.url); },
+    safeBack: () => {   // الصفحة الخطرة لم تُفتح أصلًا: نبقى على الصفحة السابقة إن وُجدت
+      const tb = cur(); if (!tb) return;
+      tb.error = null; $('#errpage').hidden = true;
+      let u = ''; try { u = tb.ready ? tb.wv.getURL() : ''; } catch { /* تجاهل */ }
+      if (/^(https?|file):/i.test(u)) { tb.url = u; try { tb.title = tb.wv.getTitle() || tb.title; } catch { /* تجاهل */ } renderTabs(); updateToolbar(); }
+      else resetToNew(tb);
+    },
+    safeMore: () => { const m = $('#errpage .dz-more'); if (m) m.hidden = !m.hidden; },
+    safeProceed: async () => { const tb = cur(); if (!tb || !tb.error) return; const u = tb.error.url; await api.safeProceed(u); navigate(tb, u); },
+    safeRefresh: async (el) => { el.disabled = true; el.textContent = t('safe_updating'); await api.safeRefresh().catch(() => {}); refreshPanelBody(); },
     retry: () => { const tb = cur(); if (tb && tb.error) navigate(tb, tb.error.url); },
     httpFallback: async () => {
       const tb = cur();
@@ -1639,6 +1763,32 @@
       if (r) { bookmarks = bookmarks.filter((x) => !gone.has(x.id)); await saveBookmarks(); toast(t('deleted')); renderPanel(); }
     },
     bmExport: () => api.exportBookmarks(),
+    impRun: async (el) => {
+      const sel = $('#impSel'); if (!sel) return;
+      const [browser, profile] = sel.value.split('|');
+      const on = (k) => { const c = $(`[data-imp="${k}"]`); return !!(c && c.checked); };
+      el.disabled = true; const old = el.textContent; el.textContent = t('imp_working');
+      const r = await api.importRun({ browser, profile, bm: on('bm'), hist: on('hist'), pw: on('pw') }).catch(() => ({ error: 'x' }));
+      el.disabled = false; el.textContent = old;
+      const parts = [];
+      if (r.bookmarks) {
+        const have = new Set(bmUrls().map((b) => norm(b.url) + '|' + parOf(b))); let n = 0;
+        for (const b of r.bookmarks) { if (b.url && have.has(norm(b.url) + '|' + parOf(b))) continue; bookmarks.push(b); if (b.url) n++; }
+        await saveBookmarks(); renderBmbar(); renderNtp(); parts.push(t('imp_r_bm', { n }));
+      }
+      if (r.history != null) parts.push(t('imp_r_hist', { n: r.history }));
+      if (r.passwords != null) parts.push(t('imp_r_pw', { n: r.passwords }));
+      if (r.pwSkipped) parts.push(t('imp_r_pwskip', { n: r.pwSkipped }));
+      if (r.pwLocked) parts.push(t('imp_r_pwlocked'));
+      if (r.error) parts.push(t('imp_r_err'));
+      const box = $('#impRes'); if (box) { box.hidden = false; box.textContent = parts.join(' · ') || t('imp_r_nothing'); }
+    },
+    impCsv: async () => {
+      const r = await api.pwImportCsv().catch(() => ({ error: 'x' }));
+      if (!r) return;
+      const box = $('#impRes'); if (!box) return;
+      box.hidden = false; box.textContent = r.error ? t(r.error === 'locked' ? 'imp_r_pwlocked' : 'imp_r_err') : t('imp_r_csv', { n: r.passwords, f: r.found });
+    },
     bmImport: async () => {
       const list = await api.importBookmarks();
       if (list && list.length) {
@@ -1817,6 +1967,7 @@
     'toggle-bookmarks-bar': () => ACTIONS.toggleBmbar(),
     'new-private': () => api.newPrivateWindow(),
     'reopen-tab': () => reopenClosed(),
+    'task-manager': () => openTaskManager(),
     'clear-data': () => ACTIONS.clearData(),
     back: () => goBack(), forward: () => goForward(), home: () => goHome(),
     devtools: () => ACTIONS.devtools(),
@@ -1870,7 +2021,56 @@
     $('#scrim').onmousedown = closeMenu;
     $('#shield').onclick = () => openPanel('privacy');
 
+    // سحب التبويبات لإعادة ترتيبها (المثبّتة تبقى مع المثبّتة، وغير المثبّتة مع غير المثبّتة)
+    let tdrag = null; let tdragJust = false;
+    $('#tabs').addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const tabEl = e.target.closest('.tab'); if (!tabEl || e.target.closest('.tclose, .taud')) return;
+      tdrag = { id: Number(tabEl.dataset.id), x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, el: tabEl };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!tdrag) return;
+      if (!tdrag.on) {
+        if (Math.abs(e.clientX - tdrag.x) < 6 && Math.abs(e.clientY - tdrag.y) < 6) return;
+        tdrag.on = true; hideCard();
+        try { tdrag.el.setPointerCapture(tdrag.pid); } catch { /* تجاهل */ }
+        if (activeId !== tdrag.id) activate(tdrag.id);
+        document.body.classList.add('tabdragging');
+        const n = $(`#tabs .tab[data-id="${tdrag.id}"]`); if (n) n.classList.add('dragging');
+      }
+      const me = tabs.find((x) => x.id === tdrag.id); if (!me) return;
+      for (const n of $('#tabs').children) {
+        const id = Number(n.dataset.id); if (id === tdrag.id) continue;
+        const r = n.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right) continue;
+        const other = tabs.find((x) => x.id === id);
+        if (!other || other.pinned !== me.pinned) break;
+        // نتجاوز منتصف التبويب الآخر فقط، فلا يتذبذب الترتيب بين تبويبين
+        const mid = (r.left + r.right) / 2; const from = tabs.indexOf(me); const to = tabs.indexOf(other);
+        const rtl = document.documentElement.dir === 'rtl';
+        const forward = to > from;   // بعده في الترتيب
+        const pastMid = rtl ? (forward ? e.clientX < mid : e.clientX > mid) : (forward ? e.clientX > mid : e.clientX < mid);
+        if (!pastMid) break;
+        tabs.splice(from, 1); tabs.splice(to, 0, me);
+        renderTabs();
+        const dn = $(`#tabs .tab[data-id="${tdrag.id}"]`); if (dn) dn.classList.add('dragging');
+        break;
+      }
+    });
+    const endTabDrag = () => {
+      if (!tdrag) return;
+      if (tdrag.on) {
+        tdragJust = true; setTimeout(() => { tdragJust = false; }, 0);
+        document.body.classList.remove('tabdragging');
+        for (const n of $('#tabs').querySelectorAll('.dragging')) n.classList.remove('dragging');
+        saveSessionSoon();
+      }
+      tdrag = null;
+    };
+    window.addEventListener('pointerup', endTabDrag);
+    window.addEventListener('pointercancel', endTabDrag);
     $('#tabs').addEventListener('click', (e) => {
+      if (tdragJust) return;
       const tabEl = e.target.closest('.tab');
       if (!tabEl) return;
       const id = Number(tabEl.dataset.id);
@@ -1883,6 +2083,7 @@
     const hideCard = () => { clearTimeout(cardT); clearInterval(cardIv); cardTab = null; $('#tabcard').hidden = true; };
     const fillMem = async (tb) => {
       const el = $('#tabcard .tc-mem');
+      if (tb.discarded) { el.textContent = t('tab_discarded'); return; }
       if (!tb.wcId || tb.isNew || tb.internal) { el.textContent = ''; return; }
       const m = await api.tabMem(tb.wcId).catch(() => null);
       if (cardTab !== tb.id) return;
@@ -2117,7 +2318,7 @@
       const key = el.dataset && el.dataset.set;
       if (!key) return;
       let val = el.type === 'checkbox' ? el.checked : el.value;
-      if (key === 'defaultZoom' || key === 'pwLockMinutes') val = Number(val);
+      if (key === 'defaultZoom' || key === 'pwLockMinutes' || key === 'memorySaverMin') val = Number(val);
       if (key === 'pwMethod' && val === 'master') {
         const st = await api.pwStatus();
         if (!st.hasMaster) { ACTIONS.pwChangeMaster(); el.value = S.pwMethod || 'auto'; return; }
@@ -2139,6 +2340,12 @@
     $('#pop').addEventListener('contextmenu', (e) => { const b = e.target.closest('.mi[data-url]'); if (b && b.dataset.act === 'openBm') { e.preventDefault(); bmContext(b, e); } });
     api.on('settings-changed', (s) => { const prev = S.language; S = s; afterSettings(prev); });
     api.on('update-state', setUpd);
+    api.on('safe-blocked', (d) => {
+      const tb = tabs.find((x) => x.wcId === d.id); if (!tb) return;
+      tb.error = { code: -20, desc: 'ERR_BLOCKED_BY_CLIENT', url: d.url, safe: d.kind };
+      tb.loading = false; tb.url = d.url;
+      renderTabs(); if (tb.id === activeId) { updateToolbar(); renderError(); }
+    });
     api.updateState().then(setUpd).catch(() => {});
     $('#btnUpd').onclick = () => ACTIONS.updRestart();
     api.on('data-changed', async (s) => {
@@ -2270,7 +2477,7 @@
     if (ext.length && !restore.length) { ext.forEach((u, i) => createTab(u, { activate: i === ext.length - 1 })); setTimeout(() => { ensureFavicons(); askFastStart(); askDefault(); }, 1500); return; }
     if (restore.length) {
       await api.extWhenReady();   // كي تعمل سكربتات الإضافات في الصفحات المستعادة
-      restore.forEach((r, i) => { const u = typeof r === 'string' ? r : r && r.url; if (u) createTab(u, { activate: i === restore.length - 1, pinned: !!(r && r.pinned) }); });
+      restore.forEach((r, i) => { const u = typeof r === 'string' ? r : r && r.url; const last = i === restore.length - 1; if (u) createTab(u, { activate: last, pinned: !!(r && r.pinned), lazy: !last && S.memorySaver !== false }); });
     } else if (S.homepage === 'custom' && /^https?:\/\//i.test(S.homeUrl) && !PRIVATE) createTab(S.homeUrl);
     else createTab(null);
     ext.forEach((u) => createTab(u));
