@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
-const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state', 'safe-blocked'];
+const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state', 'safe-blocked', 'perm-ask', 'perm-cancel', 'site-perms-changed'];
 
 contextBridge.exposeInMainWorld('safar', {
   platform: process.platform,
@@ -90,6 +90,16 @@ contextBridge.exposeInMainWorld('safar', {
   clearData: (o) => inv('data:clear', o),
   getSession: () => inv('session:get'),
   tabMem: (id) => inv('tab:mem', id),
+  permAnswer: (id, ans) => inv('perm:answer', id, ans),
+  siteInfo: (id) => inv('site:info', id),
+  siteSetPerm: (id, kind, val) => inv('site:setPerm', id, kind, val),
+  siteResetPerms: (id) => inv('site:resetPerms', id),
+  siteClearData: (id) => inv('site:clearData', id),
+  siteList: () => inv('site:list'),
+  siteForget: (host) => inv('site:forget', host),
+  siteSound: (id) => inv('site:sound', id),
+  shieldInfo: (id) => inv('shield:info', id),
+  shieldAllow: (host, allow) => inv('shield:allow', host, allow),
   importDetect: () => inv('import:detect'),
   importRun: (o) => inv('import:run', o),
   pwImportCsv: () => inv('pw:importCsv'),

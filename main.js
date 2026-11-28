@@ -53,7 +53,8 @@ const FILES = {
   downloads: path.join(dir, 'downloads.json'),
   pwlock: path.join(dir, 'pwlock.json'),
   favicons: path.join(dir, 'favicons.json'),
-  window: path.join(dir, 'window.json')
+  window: path.join(dir, 'window.json'),
+  sitePerms: path.join(dir, 'site-perms.json')
 };
 
 function readJSON(file, fallback) {
@@ -99,6 +100,8 @@ const DEFAULTS = {
   autoUpdate: true,
   safeBrowsing: true,
   memorySaver: true,
+  trackerAllow: [],
+  permDefault: { geolocation: 'ask', camera: 'ask', microphone: 'ask', notifications: 'ask' },
   memorySaverMin: 30,
   restoreOnce: false,
   idmLite: false,
@@ -113,6 +116,7 @@ const DEFAULTS = {
 
 let settings = { ...DEFAULTS, ...readJSON(FILES.settings, {}) };
 settings.perm = { ...DEFAULTS.perm, ...(settings.perm || {}) };
+settings.permDefault = { ...DEFAULTS.permDefault, ...(settings.permDefault || {}) };
 
 /* ───────────── تسريع الرسوميات (يُقرَّر قبل جاهزية التطبيق؛ تغييره يتطلب إعادة التشغيل) ───────────── */
 const GPU_AT_BOOT = settings.hardwareAcceleration !== false;
@@ -147,6 +151,17 @@ function isTracker(host) {
   const p = host.toLowerCase().split('.');
   for (let i = 0; i < p.length - 1; i++) if (TRACKERS.has(p.slice(i).join('.'))) return true;
   return false;
+}
+// إيقاف حجب المتتبّعات لموقع معيّن (من قائمة الدرع). يُحكم بالموقع المفتوح في التبويب لا بنطاق الطلب
+const siteKey = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
+function trackerAllowedFor(d) {
+  const list = settings.trackerAllow; if (!list || !list.length) return false;
+  let top = '';
+  try {
+    if (d.resourceType === 'mainFrame') top = new URL(d.url).hostname;
+    else { const wc = d.webContentsId && webContents.fromId(d.webContentsId); top = wc ? new URL(wc.getURL()).hostname : ''; }
+  } catch { return false; }
+  return !!top && list.includes(siteKey(top));
 }
 function isLocalHost(h) {
   return h === 'localhost' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|169\.254\.)/.test(h) ||
@@ -323,7 +338,7 @@ function setupSession(ses) {
         return cb({ cancel: true });
       }
     }
-    if (settings.blockTrackers && isTracker(u.hostname)) {
+    if (settings.blockTrackers && isTracker(u.hostname) && !trackerAllowedFor(d)) {
       countBlocked(d.webContentsId);
       return cb({ cancel: true });
     }
@@ -413,9 +428,6 @@ function setupSession(ses) {
 
   const allowed = (perm) => {
     switch (perm) {
-      case 'geolocation': return settings.perm.geolocation;
-      case 'media': return settings.perm.media;
-      case 'notifications': return settings.perm.notifications;
       case 'clipboard-read': return settings.perm.clipboard;
       case 'clipboard-sanitized-write':
       case 'fullscreen':
@@ -425,8 +437,20 @@ function setupSession(ses) {
   };
   // التقاط صوت تبويب: يصل الطلب باسم التبويب الهدف (display-capture)، فنسمح فقط بعد أن تحصل إضافة مرخّصة على معرّف مصدر لهذا التبويب
   const extMedia = (wc, perm) => (perm === 'media' || perm === 'display-capture') && ses === mainSes() && !!compat && !!compat.capAllowed && compat.capAllowed(wc);
-  ses.setPermissionRequestHandler((wc, perm, cb) => cb(allowed(perm) || extMedia(wc, perm)));
-  ses.setPermissionCheckHandler((wc, perm) => allowed(perm) || extMedia(wc, perm));
+  // الموقع والكاميرا والميكروفون والإشعارات: لكل موقع اختياره، والافتراضي «اسأل» بشريط سماح/حظر
+  ses.setPermissionRequestHandler((wc, perm, cb, details) => {
+    if (allowed(perm) || extMedia(wc, perm)) return cb(true);
+    const kinds = permKinds(perm, details);
+    if (!kinds) return cb(false);
+    permRequest(ses, wc, kinds, (details && details.requestingUrl) || (wc && wc.getURL()) || '', cb);
+  });
+  ses.setPermissionCheckHandler((wc, perm, origin, details) => {
+    if (allowed(perm) || extMedia(wc, perm)) return true;
+    const kinds = permKinds(perm, details && details.mediaType ? { mediaTypes: [details.mediaType] } : details);
+    if (!kinds) return false;
+    const host = siteKey(hostOfUrl((details && details.requestingUrl) || origin || (wc && wc.getURL()) || ''));
+    return !!host && kinds.every((k) => permGet(ses, host, k) === 'allow');
+  });
 
   for (const [ev, stage] of [['onCompleted', 'onCompleted'], ['onErrorOccurred', 'onErrorOccurred'], ['onBeforeRedirect', 'onBeforeRedirect'], ['onResponseStarted', 'onResponseStarted']]) {
     ses.webRequest[ev]((d) => { if (compat && ses === mainSes()) compat.webRequest(stage, d, { responseHeaders: d.responseHeaders }); });
@@ -705,12 +729,12 @@ app.on('web-contents-created', (e, contents) => {
     const main = ev.isMainFrame ?? isMain;
     if (main) applyPersona(ev.url ?? url);
     const same = ev.isSameDocument ?? inPlace;
-    if (main && !same) { blocked.set(contents.id, 0); pushBlocked(contents.id); mediaDl.reset(contents.id); }
+    if (main && !same) { blocked.set(contents.id, 0); pushBlocked(contents.id); mediaDl.reset(contents.id); permCancelFor(contents.id); }
     if (main) notifyMedia(contents.id, ev.url ?? url);
   });
   contents.on('did-navigate', (ev, url) => notifyMedia(contents.id, (ev && ev.url) || url));
   contents.on('did-navigate-in-page', (ev, url, isMain) => { if ((ev && ev.isMainFrame) ?? isMain) notifyMedia(contents.id, (ev && ev.url) || url); });
-  contents.on('destroyed', () => { blocked.delete(contents.id); mediaDl.reset(contents.id); });
+  contents.on('destroyed', () => { permCancelFor(contents.id); blocked.delete(contents.id); mediaDl.reset(contents.id); });
   contents.on('audio-state-changed', (ev) => {   // أيقونة الصوت على التبويب
     const win = hostOf(contents);
     if (win && !win.isDestroyed()) win.webContents.send('tab-audio', { id: contents.id, audible: !!(ev && ev.audible) });
@@ -899,6 +923,7 @@ handle('settings:set', (e, patch) => {
   }
   for (const k of Object.keys(patch || {})) if (k in DEFAULTS) settings[k] = patch[k];
   settings.perm = { ...DEFAULTS.perm, ...(settings.perm || {}) };
+  settings.permDefault = { ...DEFAULTS.permDefault, ...(settings.permDefault || {}) };
   writeJSON(FILES.settings, settings);
   if (patch && 'fastStart' in patch) applyFastStart();
   if (patch && 'idmLite' in patch) idmLiteApply(!!patch.idmLite).catch(() => {});
@@ -1550,6 +1575,153 @@ handle('tm:kill', (e, pid) => {
     try { if (wc.getOSProcessId() === Number(pid)) { wc.forcefullyCrashRenderer(); n++; } } catch { /* تجاهل */ }
   }
   return n;
+});
+
+/* ───────────── أذونات المواقع (لكل موقع) ───────────── */
+const hostOfUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname : ''; } catch { return ''; } };
+let sitePerms = readJSON(FILES.sitePerms, {});
+if (!sitePerms || typeof sitePerms !== 'object' || Array.isArray(sitePerms)) sitePerms = {};
+const privPerms = new WeakMap();   // النوافذ الخاصة: اختيارات تُنسى بإغلاقها
+const PERM_KINDS = ['geolocation', 'camera', 'microphone', 'notifications'];
+let permSaveT = null;
+const permSave = () => { clearTimeout(permSaveT); permSaveT = setTimeout(() => writeJSON(FILES.sitePerms, sitePerms), 300); };
+function permKinds(perm, details) {
+  if (perm === 'geolocation') return ['geolocation'];
+  if (perm === 'notifications') return ['notifications'];
+  if (perm === 'media') {
+    const mt = (details && details.mediaTypes) || [];
+    const k = []; if (mt.includes('video')) k.push('camera'); if (mt.includes('audio')) k.push('microphone');
+    return k.length ? k : ['camera', 'microphone'];
+  }
+  return null;
+}
+const isPrivSes = (ses) => ses !== mainSes();
+function permGet(ses, host, kind) {
+  if (isPrivSes(ses)) { const o = privPerms.get(ses); const r = o && o[host]; if (r && r[kind]) return r[kind]; }
+  const r = sitePerms[host]; if (r && r[kind]) return r[kind];
+  if (kind === 'sound') return 'allow';
+  return settings.permDefault[kind] === 'block' ? 'block' : 'ask';
+}
+function permNotify(host) { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && chromeIds.has(w.webContents.id)) w.webContents.send('site-perms-changed', { host }); }
+function permSet(ses, host, kind, val) {
+  if (!host || !['geolocation', 'camera', 'microphone', 'notifications', 'sound'].includes(kind)) return;
+  let store = sitePerms;
+  if (isPrivSes(ses)) { store = privPerms.get(ses); if (!store) { store = {}; privPerms.set(ses, store); } }
+  const r = store[host] || (store[host] = {});
+  if (!val || val === 'ask' || (kind === 'sound' && val === 'allow')) delete r[kind]; else r[kind] = val;
+  if (!Object.keys(r).filter((k) => k !== 'nd').length) delete store[host];
+  if (store === sitePerms) permSave();
+  permNotify(host);
+}
+const permPending = new Map();   // معرّف الطلب -> { wcId, host, kinds, cbs }
+let permSeq = 0;
+function permRequest(ses, wc, kinds, reqUrl, cb) {
+  const host = siteKey(hostOfUrl(reqUrl));
+  if (!host || !wc || wc.isDestroyed()) return cb(false);
+  const st = kinds.map((k) => permGet(ses, host, k));
+  if (st.includes('block')) return cb(false);
+  const ask = kinds.filter((k, i) => st[i] !== 'allow');
+  if (!ask.length) return cb(true);
+  if (wc.getType() !== 'webview') return cb(false);   // نوافذ منبثقة بلا شريط: لا نسمح إلا بما سُمح مسبقًا
+  const win = hostOf(wc); if (!win || win.isDestroyed()) return cb(false);
+  for (const p of permPending.values()) {   // الطلب نفسه مرة أخرى: ننتظر الجواب نفسه
+    if (p.wcId === wc.id && p.host === host && p.kinds.join() === ask.join()) { p.cbs.push(cb); return; }
+  }
+  const id = ++permSeq;
+  const top = siteKey(hostOfUrl(wc.getURL()));
+  permPending.set(id, { wcId: wc.id, ses, host, kinds: ask, cbs: [cb] });
+  win.webContents.send('perm-ask', { id, wcId: wc.id, host, kinds: ask, embedded: top && top !== host ? top : '' });
+}
+function permFinish(id, ok) {
+  const p = permPending.get(id); if (!p) return null;
+  permPending.delete(id);
+  for (const f of p.cbs) { try { f(!!ok); } catch { /* تجاهل */ } }
+  return p;
+}
+function permCancelFor(wcId) {
+  for (const [id, p] of [...permPending]) if (p.wcId === wcId) {
+    permFinish(id, false);
+    const wc = webContents.fromId(wcId); const w = wc && !wc.isDestroyed() && hostOf(wc);
+    if (w && !w.isDestroyed()) w.webContents.send('perm-cancel', { id });
+  }
+}
+handle('perm:answer', (e, id, ans) => {
+  const p = permPending.get(Number(id)); if (!p) return false;
+  if (ans === 'allow' || ans === 'block') for (const k of p.kinds) permSet(p.ses, p.host, k, ans);
+  else if (p.kinds.includes('notifications') && !isPrivSes(p.ses)) {   // تجاهل طلب الإشعارات مرتين = حظر (كما في Chrome)
+    const r = sitePerms[p.host] || (sitePerms[p.host] = {});
+    r.nd = (r.nd || 0) + 1;
+    if (r.nd >= 2) { r.notifications = 'block'; delete r.nd; permNotify(p.host); }
+    permSave();
+  }
+  permFinish(Number(id), ans === 'allow');
+  return true;
+});
+const wcOf = (id) => { const wc = mediaWc(id); return wc && wc.getType() === 'webview' ? wc : null; };
+handle('site:info', async (e, id) => {
+  const wc = wcOf(id); if (!wc) return null;
+  let u; try { u = new URL(wc.getURL()); } catch { return null; }
+  const scheme = u.protocol.replace(':', '');
+  if (scheme === 'file') return { scheme, host: '' };
+  if (!/^https?$/.test(scheme)) return null;
+  const host = siteKey(u.hostname);
+  const perms = {}; for (const k of [...PERM_KINDS, 'sound']) perms[k] = permGet(wc.session, host, k);
+  const r = (isPrivSes(wc.session) && privPerms.get(wc.session) && privPerms.get(wc.session)[host]) || sitePerms[host] || {};
+  let cookies = 0; try { cookies = (await wc.session.cookies.get({ domain: host })).length; } catch { /* تجاهل */ }
+  return { scheme, host, perms, custom: Object.keys(r).some((k) => k !== 'nd'), cookies, priv: isPrivSes(wc.session) };
+});
+handle('site:setPerm', (e, id, kind, val) => {
+  const wc = wcOf(id); if (!wc) return false;
+  const host = siteKey(hostOfUrl(wc.getURL())); if (!host) return false;
+  if (kind === 'sound' ? !['allow', 'mute'].includes(val) : !(PERM_KINDS.includes(kind) && ['ask', 'allow', 'block'].includes(val))) return false;
+  permSet(wc.session, host, kind, val);
+  return true;
+});
+handle('site:resetPerms', (e, id) => {
+  const wc = wcOf(id); if (!wc) return false;
+  const host = siteKey(hostOfUrl(wc.getURL())); if (!host) return false;
+  for (const k of [...PERM_KINDS, 'sound']) permSet(wc.session, host, k, null);
+  if (sitePerms[host]) { delete sitePerms[host]; permSave(); }
+  return true;
+});
+handle('site:clearData', async (e, id) => {
+  const wc = wcOf(id); if (!wc) return false;
+  const host = hostOfUrl(wc.getURL()); if (!host) return false;
+  const ses = wc.session; const bare = siteKey(host);
+  const origins = [...new Set([host, bare, 'www.' + bare])].flatMap((h) => ['https://' + h, 'http://' + h]);
+  try { if (ses.clearData) await ses.clearData({ origins }); else for (const o of origins) await ses.clearStorageData({ origin: o }); } catch { /* تجاهل */ }
+  try {   // كوكيز النطاقات الفرعية أيضًا (مثل .kick.com)
+    for (const c of await ses.cookies.get({ domain: bare })) {
+      const d = String(c.domain || '').replace(/^\./, '');
+      await ses.cookies.remove(`${c.secure ? 'https' : 'http'}://${d}${c.path || '/'}`, c.name).catch(() => {});
+    }
+  } catch { /* تجاهل */ }
+  return true;
+});
+handle('site:list', () => Object.entries(sitePerms).map(([host, r]) => ({ host, perms: Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'nd')) }))
+  .filter((x) => Object.keys(x.perms).length).sort((a, b) => a.host.localeCompare(b.host)));
+handle('site:forget', (e, host) => { const h = siteKey(host); if (sitePerms[h]) { delete sitePerms[h]; permSave(); permNotify(h); } return true; });
+handle('site:sound', (e, id) => {   // كتم دائم لموقع + هل له أذونات مسموحة (لنقطة القفل)
+  const wc = wcOf(id); if (!wc) return { sound: 'allow', granted: false };
+  const host = siteKey(hostOfUrl(wc.getURL()));
+  if (!host) return { sound: 'allow', granted: false };
+  return { sound: permGet(wc.session, host, 'sound'), granted: PERM_KINDS.some((k) => permGet(wc.session, host, k) === 'allow') };
+});
+
+// قائمة الدرع: عدد ما حُجب في الصفحة الحالية، وإيقاف الحماية لموقعها
+handle('shield:info', (e, id) => {
+  const wc = mediaWc(id);
+  let host = ''; try { host = wc ? siteKey(new URL(wc.getURL()).hostname) : ''; } catch { /* تجاهل */ }
+  return { host, total: blocked.get(Number(id)) || 0, allowed: !!host && (settings.trackerAllow || []).includes(host), on: !!settings.blockTrackers };
+});
+handle('shield:allow', (e, host, allow) => {
+  const h = siteKey(host); if (!h || h.length > 253) return false;
+  const set = new Set(settings.trackerAllow || []);
+  if (allow) set.add(h); else set.delete(h);
+  settings.trackerAllow = [...set].slice(-2000);
+  writeJSON(FILES.settings, settings);
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('settings-changed', settings);
+  return true;
 });
 
 handle('safe:why', (e, id, url) => {

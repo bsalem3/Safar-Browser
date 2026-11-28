@@ -56,6 +56,9 @@
     power: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
     openf: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     play: '<path d="M7 4.5v15l12-7.5z"/>',
+    mic: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+    camera: '<path d="M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/>',
     cpu: '<path d="M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
     vol: '<path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
     volx: '<path d="M4 9h4l5-4v14l-5-4H4zM17 9.5l5 5M22 9.5l-5 5"/>',
@@ -157,7 +160,7 @@
       id: nextId++, title: '', url: '', favicon: '', loading: false, ready: false, isNew: true,
       error: null, blocked: 0, wcId: null, zoom: null, requested: '', canBack: false, canForward: false,
       hasLogin: false, matches: [], pendingSave: null, internal: opts.internal || null, extHidden: '',
-      pinned: !!opts.pinned, audible: false, muted: false, lastActive: Date.now(), discarded: false, dirty: false, hist: null
+      pinned: !!opts.pinned, audible: false, muted: false, lastActive: Date.now(), discarded: false, dirty: false, hist: null, siteMute: false, granted: false, permQ: []
     };
     if (tab.internal) tab.isNew = false;
     if (Number.isInteger(opts.index)) tabs.splice(Math.max(0, Math.min(opts.index, tabs.length)), 0, tab);
@@ -216,12 +219,12 @@
     }
     $('#views').classList.toggle('split', sp);
     $('#splitBar').hidden = !sp;
-    renderTabs(); updateToolbar(); renderNtp(); closeSuggest();
+    renderTabs(); updateToolbar(); renderNtp(); closeSuggest(); renderPermBar();
   }
 
   /* ───── توفير الذاكرة: تعليق التبويبات غير المستخدمة منذ مدة، وإعادتها بسجل تنقّلها عند فتحها ───── */
   const canDiscard = (tb) => !!tb && tb.id !== activeId && !inSplit(tb.id) && !tb.discarded && tb.ready && !tb.isNew && !tb.internal
-    && !tb.audible && !tb.muted && !tb.loading && !tb.dirty && !tb.error && /^(https?|file):/i.test(tb.url || '');
+    && !tb.audible && !tb.muted && !tb.loading && !(tb.permQ && tb.permQ.length) && !tb.dirty && !tb.error && /^(https?|file):/i.test(tb.url || '');
   async function discardTab(tb) {
     if (!canDiscard(tb)) return false;
     const hist = await api.tabHistGet(tb.wcId).catch(() => null);
@@ -273,11 +276,21 @@
     tabs.splice(np, 0, tb);   // يُثبَّت بعد آخر مثبّت، ويُفك إلى أول غير المثبّتة
     renderTabs(); saveSessionSoon();
   }
+  const applyMute = (tb) => { if (tb.ready) { try { tb.wv.setAudioMuted(!!(tb.muted || tb.siteMute)); } catch { /* تجاهل */ } } };
   function toggleMute(id) {
     const tb = tabs.find((x) => x.id === id); if (!tb || !tb.ready) return;
-    tb.muted = !tb.muted;
-    try { tb.wv.setAudioMuted(tb.muted); } catch { /* تجاهل */ }
+    if (tb.siteMute) { api.siteSetPerm(tb.wcId, 'sound', 'allow'); tb.siteMute = false; tb.muted = false; }   // الموقع مكتوم دائمًا: النقر يلغي الكتم الدائم
+    else tb.muted = !tb.muted;
+    applyMute(tb);
     renderTabs();
+  }
+  // حالة الموقع بعد كل تنقّل: كتم دائم؟ أذونات مسموحة (نقطة بجانب القفل)؟
+  async function siteQuick(tb) {
+    if (!tb.wcId) return;
+    const r = await api.siteSound(tb.wcId).catch(() => null); if (!r) return;
+    const m = r.sound === 'mute';
+    if (m !== tb.siteMute) { tb.siteMute = m; applyMute(tb); renderTabs(); }
+    if (r.granted !== tb.granted) { tb.granted = r.granted; if (tb.id === activeId) updateToolbar(); }
   }
   function closeTabs(ids) {
     const set = new Set(ids); if (!set.size) return;
@@ -297,7 +310,7 @@
       + mi('tabReload', 'reload', t('reload'), '', tb.isNew || !!tb.internal)
       + mi('tabDup', 'copy', t('tab_dup'), '', tb.isNew || !!tb.internal || !tb.url)
       + mi('tabPin', 'pin', t(tb.pinned ? 'tab_unpin' : 'tab_pin'), '', !!tb.internal)
-      + mi('tabMute', tb.muted ? 'vol' : 'volx', t(tb.muted ? 'tab_unmute' : 'tab_mute'), '', !tb.ready)
+      + mi('tabMute', tb.muted || tb.siteMute ? 'vol' : 'volx', t(tb.muted || tb.siteMute ? 'tab_unmute' : 'tab_mute'), '', !tb.ready)
       + '<div class="msep"></div>'
       + mi('tabClose', 'x', t('close_tab'), '<em>Ctrl+W</em>')
       + mi('tabCloseOthers', 'x', t('tab_close_others'), '', tabs.length < 2)
@@ -365,6 +378,7 @@
     });
     const onNav = (e) => {
       if (e.isMainFrame === false) return;
+      if (e.type === 'did-navigate') siteQuick(tab);
       tab.url = e.url; tab.isNew = false;
       if (!PRIVATE && S.saveHistory) api.addHistory({ url: e.url, title: tab.title });
       sync(); saveSessionSoon();
@@ -427,11 +441,12 @@
       if (n.className !== cls) n.className = cls;
       const title = tabTitle(tb);
       if (n._t !== title) { n._t = title; n.setAttribute('aria-label', title); n._ttl.textContent = title; }
-      const aud = tb.muted ? 'volx' : tb.audible ? 'vol' : '';
+      const mu = tb.muted || tb.siteMute;
+      const aud = mu ? 'volx' : tb.audible ? 'vol' : '';
       if (n._a !== aud) {
         n._a = aud; n._aud.hidden = !aud; n._aud.innerHTML = aud ? icon(aud) : '';
-        n._aud.classList.toggle('muted', tb.muted);
-        n._aud.setAttribute('aria-label', t(tb.muted ? 'tab_unmute' : 'tab_mute')); n._aud.title = n._aud.getAttribute('aria-label');
+        n._aud.classList.toggle('muted', mu);
+        n._aud.setAttribute('aria-label', t(mu ? 'tab_unmute' : 'tab_mute')); n._aud.title = n._aud.getAttribute('aria-label');
       }
       const favKey = tb.internal ? 'i' : tb.isNew ? 'n' : (hostname(tb.url) || tb.title) + '|' + (tb.favicon || '');
       if (n._f !== favKey) {
@@ -466,10 +481,12 @@
       const secure = /^(https:|safar-source:)/i.test(url);
       lock.className = 'lock' + (secure ? '' : ' warn');
       lock.innerHTML = secure ? icon('lock') : `${icon('alert')}<span>${esc(t('insecure'))}</span>`;
-      lock.title = t(secure ? 'secure' : 'insecure');
+      lock.title = t('site_info');
+      lock.classList.toggle('granted', !!tb.granted);
     }
     $('#shieldCount').textContent = tb.blocked || 0;
     $('#shield').title = t('shield_tip', { n: tb.blocked || 0 });
+    $('#shield').classList.toggle('off', !!url && (S.trackerAllow || []).includes(hostname(url)));
 
     const starred = !!url && bmUrls().some((b) => norm(b.url) === norm(url));
     $('#btnStar').classList.toggle('on', starred);
@@ -867,7 +884,7 @@
 
   const row = (label, desc, ctrl) =>
     `<div class="row"><div class="rl"><b>${esc(label)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}</div><div class="rc">${ctrl}</div></div>`;
-  const getv = (key) => key.split('.').reduce((o, k) => (o ? o[k] : undefined), S);
+  const getv = (key) => (key.startsWith('pd.') ? (S.permDefault || {})[key.slice(3)] || 'ask' : key.split('.').reduce((o, k) => (o ? o[k] : undefined), S));
   const sw = (key) => `<label class="sw"><input type="checkbox" data-set="${key}" ${getv(key) ? 'checked' : ''}><i></i></label>`;
   const sel = (key, opts) => `<select data-set="${key}">${opts.map(([v, l]) =>
     `<option value="${esc(v)}" ${String(v) === String(getv(key)) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -986,10 +1003,9 @@
       ${row(t('p_history'), t('p_history_d'), sw('saveHistory'))}
       ${row(t('p_clear_exit'), t('p_clear_exit_d'), sw('clearOnExit'))}
       <h4>${esc(t('p_perms'))}</h4><p class="note">${esc(t('p_perms_d'))}</p>
-      ${row(t('perm_geo'), '', sw('perm.geolocation'))}
-      ${row(t('perm_media'), '', sw('perm.media'))}
-      ${row(t('perm_notif'), '', sw('perm.notifications'))}
+      ${['geolocation', 'camera', 'microphone', 'notifications'].map((k) => row(t('pk_' + k), '', sel('pd.' + k, [['ask', t('pd_ask')], ['block', t('pd_block')]]))).join('')}
       ${row(t('perm_clip'), '', sw('perm.clipboard'))}
+      ${row(t('xsp_title'), t('xsp_d'), `<button class="btn sm" data-act="sitePermsList">${esc(t('xsp_open'))}</button>`)}
       <div class="toolbar-row" style="margin-top:22px"><button class="btn danger" data-act="clearData">${icon('trash')}${esc(t('clear_data'))}</button></div>`; },
 
     passwords: async () => {
@@ -1492,6 +1508,104 @@
     toast(r && r.ok ? t('media_started') : t('media_err'));
   }
 
+  /* ───────────── شريط طلب الإذن «سماح / حظر» ───────────── */
+  const PERM_ICON = { geolocation: 'globe', camera: 'camera', microphone: 'mic', notifications: 'bell' };
+  const permWhat = (kinds) => (kinds.includes('camera') && kinds.includes('microphone') ? t('pa_cammic') : kinds.map((k) => t('pa_' + k)).join(t('pa_and')));
+  function renderPermBar() {
+    const old = $('#permbar');
+    const tb = cur(); const q = tb && tb.permQ && tb.permQ[0];
+    if (!q) { if (old) { old.remove(); if (!$('#defbar')) $('#content').classList.remove('has-infobar'); } return; }
+    if (old && Number(old.dataset.id) === q.id) return;
+    if (old) old.remove();
+    const d = $('#defbar'); if (d) hideDefBar();   // طلب الموقع أهم من سؤال المتصفح الافتراضي
+    const bar = document.createElement('div'); bar.id = 'permbar'; bar.className = 'infobar permbar'; bar.dataset.id = q.id;
+    const who = q.embedded ? t('pa_embedded', { host: q.host, top: q.embedded }) : q.host;
+    bar.innerHTML = `${icon(PERM_ICON[q.kinds.includes('camera') ? 'camera' : q.kinds[0]] || 'shield')}<span><b><bdi>${esc(who)}</bdi></b> ${esc(t('pa_wants', { what: permWhat(q.kinds) }))}</span>
+      <button class="btn sm" data-act="permAns" data-ans="block">${esc(t('pa_block'))}</button>
+      <button class="btn primary sm" data-act="permAns" data-ans="allow">${esc(t('pa_allow'))}</button>
+      <button class="ibtn sm" data-act="permAns" data-ans="dismiss" title="${esc(t('close'))}">${icon('x')}</button>`;
+    $('#content').prepend(bar); $('#content').classList.add('has-infobar');
+  }
+  function permDrop(id) {
+    for (const tb of tabs) if (tb.permQ && tb.permQ.length) tb.permQ = tb.permQ.filter((x) => x.id !== id);
+    renderPermBar();
+  }
+
+  /* ───────────── قائمة القفل: معلومات الموقع والأذونات ───────────── */
+  const SITE_KINDS = ['geolocation', 'camera', 'microphone', 'notifications'];
+  let siteDirty = false;
+  async function siteHtml() {
+    const tb = cur();
+    const info = tb && tb.wcId && !tb.isNew && !tb.internal ? await api.siteInfo(tb.wcId).catch(() => null) : null;
+    if (!info) return `<div class="sitepop"><p class="note">${esc(t('si_none'))}</p></div>`;
+    if (info.scheme === 'file') return `<div class="sitepop"><div class="si-conn">${icon('folder')}<div><b>${esc(t('si_file'))}</b><small>${esc(t('si_file_d'))}</small></div></div></div>`;
+    const secure = info.scheme === 'https';
+    const opt = (k, vals) => `<select data-sperm="${k}">${vals.map((v) => `<option value="${v}" ${info.perms[k] === v ? 'selected' : ''}>${esc(t('xsp_' + v))}</option>`).join('')}</select>`;
+    const rows = SITE_KINDS.map((k) => `<div class="si-row">${icon(PERM_ICON[k])}<span>${esc(t('pk_' + k))}</span>${opt(k, ['ask', 'allow', 'block'])}</div>`).join('')
+      + `<div class="si-row">${icon('vol')}<span>${esc(t('pk_sound'))}</span>${opt('sound', ['allow', 'mute'])}</div>`;
+    return `<div class="sitepop">
+      <div class="si-host"><bdi>${esc(info.host)}</bdi></div>
+      <div class="si-conn ${secure ? 'ok' : 'bad'}">${icon(secure ? 'lock' : 'alert')}<div><b>${esc(t(secure ? 'si_secure' : 'si_insecure'))}</b><small>${esc(t(secure ? 'si_secure_d' : 'si_insecure_d'))}</small></div></div>
+      <div class="si-sec">${esc(t('si_perms'))}${info.priv ? ` <small>· ${esc(t('si_priv'))}</small>` : ''}</div>
+      ${rows}
+      <div class="si-acts">${siteDirty ? `<button class="btn primary sm" data-act="siteReload">${esc(t('si_reload'))}</button>` : ''}${info.custom ? `<button class="linkbtn" data-act="siteReset">${esc(t('si_reset'))}</button>` : ''}</div>
+      <div class="si-sep"></div>
+      <div class="si-cookie">🍪 ${esc(t('si_cookies', { n: info.cookies }))}</div>
+      <div id="siClear"><button class="btn sm" data-act="siteClear">${esc(t('si_clear'))}</button></div>
+    </div>`;
+  }
+  async function openSiteInfo(keepDirty) {
+    if (!keepDirty) siteDirty = false;
+    const a = $('#lockInd'); if (a.hidden) return;
+    openPop(a, await siteHtml());
+    const pop = $('#pop'); pop.dataset.kind = 'site';
+    const r = a.getBoundingClientRect(); const w = pop.offsetWidth;
+    const left = document.documentElement.dir === 'rtl' ? r.right - w : r.left;
+    pop.style.right = 'auto'; pop.style.left = Math.round(Math.max(8, Math.min(left, innerWidth - w - 8))) + 'px';
+  }
+  async function siteRefresh() { if (!$('#pop').hidden && $('#pop').dataset.kind === 'site') { const h = await siteHtml(); if (!$('#pop').hidden && $('#pop').dataset.kind === 'site') $('#pop').innerHTML = h; } }
+
+  /* المواقع التي غيّرت أذوناتها (من إعدادات الخصوصية) */
+  async function openSitePerms() {
+    const list = await api.siteList().catch(() => []);
+    const box = $('#modal'); document.body.classList.add('modal-open');
+    const val = (k, v) => `${t('pk_' + k)}: ${t('xsp_' + v)}`;
+    box.innerHTML = `<div class="dlg sperms"><div class="tm-head"><h3>${esc(t('xsp_title'))}</h3><button class="ibtn sm" data-x aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+      <div class="sp-list">${list.length ? list.map((x) => `<div class="sp-row"><div><b><bdi>${esc(x.host)}</bdi></b><small>${esc(Object.entries(x.perms).map(([k, v]) => val(k, v)).join(' · '))}</small></div>
+        <button class="btn sm" data-forget="${esc(x.host)}">${esc(t('xsp_forget'))}</button></div>`).join('') : `<p class="note">${esc(t('xsp_empty'))}</p>`}</div></div>`;
+    box.hidden = false;
+    const close = () => { box.hidden = true; box.innerHTML = ''; box._esc = null; document.body.classList.remove('modal-open'); };
+    $('[data-x]', box).onclick = close; box._esc = close; box.onmousedown = (e) => { if (e.target === box) close(); };
+    box.onclick = async (e) => { const b = e.target.closest('[data-forget]'); if (!b) return; await api.siteForget(b.dataset.forget); b.closest('.sp-row').remove(); for (const tb of tabs) siteQuick(tb); };
+  }
+
+  /* ───────────── قائمة الدرع: عدد ما حُجب في الصفحة + إيقاف الحماية للموقع ───────────── */
+  async function shieldHtml() {
+    const tb = cur();
+    const info = tb && tb.wcId && !tb.isNew && !tb.internal ? await api.shieldInfo(tb.wcId).catch(() => null) : null;
+    if (!info || !info.host) return `<div class="shpop"><p class="note">${esc(t('sh_nosite'))}</p></div>`;
+    return `<div class="shpop">
+      <div class="sh-head">${icon('shield')}<b><bdi>${esc(info.host)}</bdi></b></div>
+      <label class="sh-sw"><span>${esc(t(info.allowed ? 'sh_off' : 'sh_on'))}</span><span class="sw"><input type="checkbox" id="shToggle" ${info.allowed ? '' : 'checked'} ${info.on ? '' : 'disabled'}><i></i></span></label>
+      ${!info.on ? `<p class="note">${esc(t('sh_global_off'))}</p>` : info.allowed ? `<p class="note">${esc(t('sh_allowed_d'))}</p>`
+        : `<div class="sh-count">${esc(t('sh_count', { n: info.total }))}</div>`}
+    </div>`;
+  }
+  async function openShield() {
+    const a = $('#shield');
+    openPop(a, await shieldHtml());
+    const pop = $('#pop'); pop.dataset.kind = 'shield';
+    // تحت الدرع مباشرة: يبدأ من حافته باتجاه الكتابة ولا يخرج من النافذة
+    const r = a.getBoundingClientRect(); const w = pop.offsetWidth;
+    const left = document.documentElement.dir === 'rtl' ? r.right - w : r.left;
+    pop.style.right = 'auto'; pop.style.left = Math.round(Math.max(8, Math.min(left, innerWidth - w - 8))) + 'px';
+  }
+  let shTimer = null;
+  function shieldRefresh() {
+    clearTimeout(shTimer);
+    shTimer = setTimeout(async () => { if ($('#pop').hidden || $('#pop').dataset.kind !== 'shield') return; const h = await shieldHtml(); if (!$('#pop').hidden && $('#pop').dataset.kind === 'shield') $('#pop').innerHTML = h; }, 250);
+  }
+
   /* ───────────── مدير المهام ───────────── */
   let tmTimer = null;
   function openTaskManager() {
@@ -1575,6 +1689,17 @@
   const ACTIONS = {
     updCheck: async (el) => { el.disabled = true; setUpd({ ...(upd || {}), state: 'checking' }); setUpd(await api.updateCheck().catch(() => upd)); },
     updRestart: async () => { closeMenu(); await saveSessionNow(); await api.setSettings({ restoreOnce: true }).catch(() => {}); if (!(await api.updateRestart().catch(() => false))) { api.setSettings({ restoreOnce: false }).catch(() => {}); toast(t('upd_err')); } },
+    permAns: (el) => {
+      const tb = cur(); const q = tb && tb.permQ && tb.permQ[0]; if (!q) return;
+      api.permAnswer(q.id, el.dataset.ans).then(() => { if (el.dataset.ans !== 'dismiss') siteQuick(tb); });
+      permDrop(q.id);
+    },
+    siteReload: () => { const tb = cur(); closeMenu(); siteDirty = false; if (tb && tb.ready) tb.wv.reload(); },
+    siteReset: async () => { const tb = cur(); if (!tb) return; await api.siteResetPerms(tb.wcId); siteDirty = true; siteQuick(tb); siteRefresh(); },
+    siteClear: () => { const c = $('#siClear'); if (c) c.innerHTML = `<div class="si-confirm"><span>${esc(t('si_clear_q', { host: hostname(cur().url) }))}</span><button class="btn danger sm" data-act="siteClearYes">${esc(t('si_clear_yes'))}</button><button class="btn sm" data-act="siteClearNo">${esc(t('cancel'))}</button></div>`; },
+    siteClearNo: () => siteRefresh(),
+    siteClearYes: async () => { const tb = cur(); if (!tb) return; await api.siteClearData(tb.wcId); closeMenu(); toast(t('si_cleared')); if (tb.ready) tb.wv.reload(); },
+    sitePermsList: () => openSitePerms(),
     taskManager: () => { closeMenu(); openTaskManager(); },
     tmKill: async (el) => { el.disabled = true; await api.tmKill(Number(el.dataset.pid)).catch(() => {}); },
     tmDiscard: async (el) => { const n = Number(el.dataset.id); const tb = tabs.find((x) => x.id === n); if (tb) await discardTab(tb); el.disabled = true; },
@@ -2019,7 +2144,7 @@
     $('#btnMenu').onclick = () => (menuOpen() ? closeMenu() : openMenu());
     $('#btnExt').onclick = () => (menuOpen() ? closeMenu() : openExtMenu());
     $('#scrim').onmousedown = closeMenu;
-    $('#shield').onclick = () => openPanel('privacy');
+    $('#shield').onclick = () => (!$('#pop').hidden && $('#pop').dataset.kind === 'shield' ? closeMenu() : openShield());
 
     // سحب التبويبات لإعادة ترتيبها (المثبّتة تبقى مع المثبّتة، وغير المثبّتة مع غير المثبّتة)
     let tdrag = null; let tdragJust = false;
@@ -2113,6 +2238,16 @@
     $('#tabs').addEventListener('mouseleave', hideCard);
     $('#tabs').addEventListener('mousedown', hideCard);
     window.addEventListener('blur', hideCard);
+    $('#pop').addEventListener('change', async (e) => {
+      if (e.target.id !== 'shToggle') return;
+      const tb = cur(); const host = tb && hostname(tb.url); if (!host) return;
+      const allow = !e.target.checked;
+      await api.shieldAllow(host, allow);
+      S.trackerAllow = allow ? [...new Set([...(S.trackerAllow || []), host])] : (S.trackerAllow || []).filter((x) => x !== host);
+      updateToolbar();
+      if (tb.ready) tb.wv.reload();
+      setTimeout(shieldRefresh, 400);
+    });
     $('#tabs').addEventListener('contextmenu', (e) => {
       const tabEl = e.target.closest('.tab'); if (!tabEl) return;
       e.preventDefault(); tabContext(Number(tabEl.dataset.id), e);
@@ -2325,6 +2460,7 @@
       }
       if (key === 'homeUrl') val = String(val).trim();
       if (key.startsWith('perm.')) setSetting({ perm: { ...S.perm, [key.slice(5)]: val } });
+      else if (key.startsWith('pd.')) setSetting({ permDefault: { ...S.permDefault, [key.slice(3)]: val } });
       else setSetting({ [key]: val });
     });
     $('#panel').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'mpUnlock') ACTIONS.pwUnlockMaster(); if (e.key === 'Enter' && e.target.id === 'mp2') ACTIONS.pwSetMaster(); });
@@ -2340,6 +2476,21 @@
     $('#pop').addEventListener('contextmenu', (e) => { const b = e.target.closest('.mi[data-url]'); if (b && b.dataset.act === 'openBm') { e.preventDefault(); bmContext(b, e); } });
     api.on('settings-changed', (s) => { const prev = S.language; S = s; afterSettings(prev); });
     api.on('update-state', setUpd);
+    api.on('perm-ask', (q) => {
+      const tb = tabs.find((x) => x.wcId === q.wcId); if (!tb) { api.permAnswer(q.id, 'dismiss'); return; }
+      tb.permQ = (tb.permQ || []).concat(q);
+      if (tb.id === activeId) renderPermBar();
+    });
+    api.on('perm-cancel', ({ id }) => permDrop(id));
+    api.on('site-perms-changed', () => { for (const tb of tabs) if (tb.ready) siteQuick(tb); siteRefresh(); });
+    $('#lockInd').addEventListener('click', () => (!$('#pop').hidden && $('#pop').dataset.kind === 'site' ? closeMenu() : openSiteInfo()));
+    $('#pop').addEventListener('change', async (e) => {
+      const k = e.target.dataset && e.target.dataset.sperm; if (!k) return;
+      const tb = cur(); if (!tb) return;
+      await api.siteSetPerm(tb.wcId, k, e.target.value);
+      if (k !== 'sound') siteDirty = true;
+      siteQuick(tb); siteRefresh();
+    });
     api.on('safe-blocked', (d) => {
       const tb = tabs.find((x) => x.wcId === d.id); if (!tb) return;
       tb.error = { code: -20, desc: 'ERR_BLOCKED_BY_CLIENT', url: d.url, safe: d.kind };
@@ -2372,6 +2523,7 @@
         if (grew) { const c = $('#shield'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
       }
       const st = $('#ntpStat'); if (st) st.textContent = t('ntp_blocked', { n: blockedTotal });
+      if (tb.id === activeId && !$('#pop').hidden && $('#pop').dataset.kind === 'shield') shieldRefresh();
     });
     api.on('fullscreen-changed', (on) => { setFs(on); if (!on) htmlFs = false; });
     api.on('ext-changed', async () => { try { applyExtList(await api.extList()); } catch { /* تجاهل */ } });
