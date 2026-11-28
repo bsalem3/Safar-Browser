@@ -600,3 +600,25 @@ body.tabdragging, body.tabdragging * { cursor: grabbing !important; }
 .sp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .sp-row div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sp-row small { color: var(--muted); font-size: 12px; }
+/* صفحة تحذير الشهادة */
+.err-inner.certwarn { max-width: 560px; text-align: start; }
+.err-inner.certwarn h2 { font-size: 24px; }
+.err-inner.certwarn p { line-height: 1.7; }
+.err-inner.certwarn .err-actions { justify-content: flex-start; }
+.err-inner.certwarn .dz-ic .ic { color: #d93025; }
+.err-inner.certwarn .cert-local { color: var(--text); background: var(--sunk); padding: 8px 12px; border-radius: 10px; }
+.err-inner.certwarn .dz-more { border-top-color: var(--line); }
+/* القائمة الرئيسية: أصغر قليلًا ولا تخرج من أسفل النافذة */
+#menu { width: 264px; padding: 5px; max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; }
+#menu .mi { gap: 10px; padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+#menu .mi .ic { width: 16px; height: 16px; flex: none; }
+#menu .mi em { font-size: 11px; }
+#menu .msep { margin: 3px 6px; }
+#menu .mzoom { padding: 4px 10px; font-size: 13px; gap: 10px; }
+#menu .mzoom .ic { width: 16px; height: 16px; }
+/* معاينة لقطة الشاشة */
+.dlg.shotdlg { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 60px); display: flex; flex-direction: column; gap: 8px; }
+.shot-prev { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 10px; background: var(--sunk); }
+.shot-prev img { display: block; width: 100%; height: auto; }
+.shotdlg .dlg-actions .btn .ic { width: 15px; height: 15px; margin-inline-end: 6px; vertical-align: -2px; }
+.ltr-num { direction: ltr; unicode-bidi: isolate; display: inline-block; }

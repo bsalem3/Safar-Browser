@@ -204,6 +204,14 @@
     activate(base.id);
   }
   function closeSplit() { split = null; activate(activeId); }
+  // «عرض مقسّم» من قائمة التبويب: مع التبويب الحالي، أو مع المجاور إن كان هو الحالي
+  const splittable = (x) => !!x && !x.isNew && !x.internal && !!x.url;
+  function splitPartner(tb) {
+    if (!splittable(tb)) return null;
+    if (tb.id !== activeId) { const a = cur(); return splittable(a) ? a : null; }
+    const i = tabs.indexOf(tb);
+    return [tabs[i + 1], tabs[i - 1]].find(splittable) || null;
+  }
 
   function activate(id) {
     const prev = cur(); if (prev && prev.id !== id) prev.lastActive = Date.now();
@@ -309,6 +317,8 @@
       + '<div class="msep"></div>'
       + mi('tabReload', 'reload', t('reload'), '', tb.isNew || !!tb.internal)
       + mi('tabDup', 'copy', t('tab_dup'), '', tb.isNew || !!tb.internal || !tb.url)
+      + (inSplit(id) ? mi('tabSplitClose', 'expand', t('tab_split_close')) : mi('tabSplit', 'expand', t('tab_split'), '', !splitPartner(tb)))
+      + mi('tabNewWin', 'openf', t('tab_newwin'), '', PRIVATE || tabs.length < 2 || tb.isNew || !!tb.internal || !/^(https?|file):/i.test(tb.url || ''))
       + mi('tabPin', 'pin', t(tb.pinned ? 'tab_unpin' : 'tab_pin'), '', !!tb.internal)
       + mi('tabMute', tb.muted || tb.siteMute ? 'vol' : 'volx', t(tb.muted || tb.siteMute ? 'tab_unmute' : 'tab_mute'), '', !tb.ready)
       + '<div class="msep"></div>'
@@ -401,6 +411,11 @@
       if (!e.isMainFrame || e.errorCode === -3) return;
       tab.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL };
       tab.loading = false; sync();
+      if (e.errorCode <= -200 && e.errorCode > -300) {   // خطأ شهادة (مثل صفحة الراوتر بشهادة ذاتية): صفحة تحذير مع خيار المتابعة
+        const err = tab.error;
+        api.certWhy(tab.wcId, e.validatedURL).then((c) => { if (tab.error === err) err.cert = c || { error: e.errorDescription }; if (live()) renderError(); }).catch(() => { if (live()) renderError(); });
+        return;
+      }
       if (e.errorCode === -20) {   // حُجب: هل السبب أنه موقع خطر؟
         const err = tab.error;
         api.safeWhy(tab.wcId, e.validatedURL).then((w) => { if (w && tab.error === err) { err.safe = w.kind; err.url = w.url; } if (live()) renderError(); }).catch(() => { if (live()) renderError(); });
@@ -478,7 +493,8 @@
     if (!url) lock.hidden = true;
     else {
       lock.hidden = false;
-      const secure = /^(https:|safar-source:)/i.test(url);
+      let bypass = false; try { bypass = certBypass.has(new URL(url).host); } catch { /* تجاهل */ }
+      const secure = /^(https:|safar-source:)/i.test(url) && !bypass && !(tb.error && (tb.error.cert || (tb.error.code <= -200 && tb.error.code > -300)));
       lock.className = 'lock' + (secure ? '' : ' warn');
       lock.innerHTML = secure ? icon('lock') : `${icon('alert')}<span>${esc(t('insecure'))}</span>`;
       lock.title = t('site_info');
@@ -540,10 +556,30 @@
         <button class="linkbtn" data-act="safeProceed">${esc(t('safe_proceed', { host }))}</button></div></div>`;
     $('#errpage').hidden = false;
   }
+  const certBypass = new Set();   // مواقع تابعتَ إليها رغم الشهادة: القفل يبقى «غير آمن»
+  function renderCert(tb) {
+    const e = tb.error; const c = e.cert || {};
+    let host = ''; try { host = new URL(e.url).host; } catch { host = e.url; }
+    const local = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/.test(host);
+    $('#errpage').innerHTML = `<div class="err-inner certwarn">
+      <div class="dz-ic">${icon('alert')}</div>
+      <h2>${esc(t('cert_t'))}</h2>
+      <p>${esc(t('cert_d', { host }))}</p>
+      ${local ? `<p class="cert-local">${esc(t('cert_local'))}</p>` : ''}
+      <p><code>${esc(c.error || e.desc || '')}</code></p>
+      <div class="err-actions"><button class="btn primary" data-act="safeBack">${esc(t('safe_back'))}</button>
+        <button class="btn" data-act="safeMore">${esc(t('safe_details'))}</button></div>
+      <div class="dz-more" hidden>
+        ${c.subject || c.issuer ? `<p>${esc(t('cert_info', { s: c.subject || '-', i: c.issuer || '-' }))}</p>` : ''}
+        <p>${esc(t('cert_more'))}</p>
+        <button class="linkbtn" data-act="certProceed">${esc(t('safe_proceed', { host }))}</button></div></div>`;
+    $('#errpage').hidden = false;
+  }
   function renderError() {
     const tb = cur();
     if (!tb || !tb.error) return;
     if (tb.error.safe) return renderDanger(tb);
+    if (tb.error.cert) return renderCert(tb);
     const host = hostname(tb.error.url) || tb.error.url;
     let httpOffer = false;
     try {
@@ -805,6 +841,7 @@
       mi('fullscreen', 'expand', t('m_fullscreen'), '<em>F11</em>'),
       mi('find', 'search', t('m_find'), '<em>Ctrl+F</em>'),
       mi('print', 'print', t('m_print'), '<em>Ctrl+P</em>'),
+      mi('shotMenu', 'expand', t('m_shot'), '<em>Ctrl+Shift+S</em>'),
       mi('taskManager', 'cpu', t('m_tm'), '<em>Shift+Esc</em>'),
       mi('devtools', 'code', t('m_devtools'), '<em>F12</em>'),
       '<div class="msep"></div>',
@@ -973,8 +1010,7 @@
       ${row(t('gm_title'), t('gm_desc'), sel('googleMode', [['chrome', t('gm_chrome')], ['firefox', t('gm_firefox')]]))}
       ${row(t('ms_title'), t('ms_d'), sw('memorySaver') + (S.memorySaver !== false ? ' ' + sel('memorySaverMin', [['15', t('ms_m', { n: 15 })], ['30', t('ms_m', { n: 30 })], ['60', t('ms_h', { n: 1 })], ['120', t('ms_h', { n: 2 })]]) : ''))}
       ${row(t('gpu_title'), t('gpu_desc') + (g ? ' · ' + t(g.active ? 'gpu_on' : 'gpu_off') + ' · ' + t(g.video ? 'gpu_vd_on' : 'gpu_vd_off') : ''), sw('hardwareAcceleration') +
-        (g && g.boot !== (S.hardwareAcceleration !== false) ? ` <button class="btn primary sm" data-act="relaunch">${esc(t('relaunch'))}</button>` : ''))}
-      ${row(t('gpu_diag'), t('gpu_diag_d'), `<button class="btn sm" data-act="diagPage" data-arg="gpu">${esc(t('gpu_diag_gpu'))}</button> <button class="btn sm" data-act="diagPage" data-arg="media">${esc(t('gpu_diag_media'))}</button>`)}`; },
+        (g && g.boot !== (S.hardwareAcceleration !== false) ? ` <button class="btn primary sm" data-act="relaunch">${esc(t('relaunch'))}</button>` : ''))}`; },
 
     appearance: async () => `<h3>${esc(t('s_appearance'))}</h3>
       <h4>${esc(t('themes'))}</h4>
@@ -1134,7 +1170,7 @@
       const v = await api.version();
       const sc = [['sc_newtab', 'Ctrl+T'], ['sc_close', 'Ctrl+W'], ['sc_reopen', 'Ctrl+Shift+T'], ['sc_addr', 'Ctrl+L'], ['sc_reload', 'Ctrl+R / F5'],
         ['sc_star', 'Ctrl+D'], ['sc_find', 'Ctrl+F'], ['sc_bar', 'Ctrl+Shift+B'], ['sc_priv', 'Ctrl+Shift+N'],
-        ['sc_nav', 'Alt+← / Alt+→'], ['sc_zoom', 'Ctrl + / Ctrl -'], ['sc_clear', 'Ctrl+Shift+Del'], ['m_tm', 'Shift+Esc']];
+        ['sc_nav', 'Alt+← / Alt+→'], ['sc_zoom', 'Ctrl + / Ctrl -'], ['sc_clear', 'Ctrl+Shift+Del'], ['m_tm', 'Shift+Esc'], ['sc_pip', 'Alt+P'], ['m_shot', 'Ctrl+Shift+S']];
       return `<h3>${esc(t('app'))}</h3><p>${esc(t('about_p1'))}</p><p>${esc(t('about_p2'))}</p>
         <p class="note">${esc(t('version'))}: ${esc(v)}</p>
         <h4>${esc(t('upd_title'))}</h4>
@@ -1539,13 +1575,14 @@
     const info = tb && tb.wcId && !tb.isNew && !tb.internal ? await api.siteInfo(tb.wcId).catch(() => null) : null;
     if (!info) return `<div class="sitepop"><p class="note">${esc(t('si_none'))}</p></div>`;
     if (info.scheme === 'file') return `<div class="sitepop"><div class="si-conn">${icon('folder')}<div><b>${esc(t('si_file'))}</b><small>${esc(t('si_file_d'))}</small></div></div></div>`;
-    const secure = info.scheme === 'https';
+    let byp = false; try { byp = certBypass.has(new URL(tb.url).host); } catch { /* تجاهل */ }
+    const secure = info.scheme === 'https' && !byp;
     const opt = (k, vals) => `<select data-sperm="${k}">${vals.map((v) => `<option value="${v}" ${info.perms[k] === v ? 'selected' : ''}>${esc(t('xsp_' + v))}</option>`).join('')}</select>`;
     const rows = SITE_KINDS.map((k) => `<div class="si-row">${icon(PERM_ICON[k])}<span>${esc(t('pk_' + k))}</span>${opt(k, ['ask', 'allow', 'block'])}</div>`).join('')
       + `<div class="si-row">${icon('vol')}<span>${esc(t('pk_sound'))}</span>${opt('sound', ['allow', 'mute'])}</div>`;
     return `<div class="sitepop">
       <div class="si-host"><bdi>${esc(info.host)}</bdi></div>
-      <div class="si-conn ${secure ? 'ok' : 'bad'}">${icon(secure ? 'lock' : 'alert')}<div><b>${esc(t(secure ? 'si_secure' : 'si_insecure'))}</b><small>${esc(t(secure ? 'si_secure_d' : 'si_insecure_d'))}</small></div></div>
+      <div class="si-conn ${secure ? 'ok' : 'bad'}">${icon(secure ? 'lock' : 'alert')}<div><b>${esc(t(secure ? 'si_secure' : 'si_insecure'))}</b><small>${esc(t(secure ? 'si_secure_d' : byp ? 'si_cert_bad' : 'si_insecure_d'))}</small></div></div>
       <div class="si-sec">${esc(t('si_perms'))}${info.priv ? ` <small>· ${esc(t('si_priv'))}</small>` : ''}</div>
       ${rows}
       <div class="si-acts">${siteDirty ? `<button class="btn primary sm" data-act="siteReload">${esc(t('si_reload'))}</button>` : ''}${info.custom ? `<button class="linkbtn" data-act="siteReset">${esc(t('si_reset'))}</button>` : ''}</div>
@@ -1604,6 +1641,42 @@
   function shieldRefresh() {
     clearTimeout(shTimer);
     shTimer = setTimeout(async () => { if ($('#pop').hidden || $('#pop').dataset.kind !== 'shield') return; const h = await shieldHtml(); if (!$('#pop').hidden && $('#pop').dataset.kind === 'shield') $('#pop').innerHTML = h; }, 250);
+  }
+
+  /* ───────────── صورة داخل صورة ───────────── */
+  const pipMsg = (r) => { if (r === 'none') toast(t('pip_none')); else if (r === 'blocked') toast(t('pip_blocked')); else if (r === 'err') toast(t('pip_err')); };
+  async function doPip() {
+    const tb = cur(); if (!tb || !tb.ready || tb.isNew || tb.internal) { toast(t('pip_none')); return; }
+    pipMsg(await api.pipToggle(tb.wcId).catch(() => 'err'));
+  }
+
+  /* ───────────── لقطة شاشة: الجزء الظاهر أو الصفحة كاملة، مع معاينة ونسخ وحفظ ───────────── */
+  function openShotChooser() {
+    const tb = cur(); if (!tb || !tb.ready || tb.isNew || tb.internal) { toast(t('shot_none')); return; }
+    const mi = (act, ic, label) => `<button class="mi" data-act="${act}">${icon(ic)}<span>${esc(label)}</span></button>`;
+    openPop($('#btnMenu'), `<div class="pop-title">${esc(t('m_shot'))}</div>` + mi('shotVisible', 'eye', t('shot_visible')) + mi('shotFull', 'expand', t('shot_full')));
+    $('#pop').dataset.kind = 'ctx';
+  }
+  async function takeShot(mode) {
+    closeMenu();
+    const tb = cur(); if (!tb || !tb.ready) return;
+    if (mode === 'full') toast(t('shot_working'));
+    const r = await api.shotTake(tb.wcId, mode).catch(() => null);
+    if (!r) { toast(t('shot_err')); return; }
+    const box = $('#modal'); document.body.classList.add('modal-open');
+    const note = r.truncated ? t('shot_trunc') : r.fallback ? t('shot_fallback') : '';
+    box.innerHTML = `<div class="dlg shotdlg"><div class="tm-head"><h3>${esc(t('m_shot'))}</h3><button class="ibtn sm" data-x aria-label="${esc(t('close'))}">${icon('x')}</button></div>
+      <div class="shot-prev"><img src="${r.preview}" alt=""></div>
+      <p class="note"><span class="ltr-num">${r.w} × ${r.h}</span> ${esc(t('shot_px'))}${note ? ' · ' + esc(note) : ''}</p>
+      <div class="dlg-actions"><button type="button" class="btn" data-x>${esc(t('close'))}</button>
+        <button type="button" class="btn" data-copy>${icon('copy')}${esc(t('shot_copy'))}</button>
+        <button type="button" class="btn primary" data-save>${icon('download')}${esc(t('shot_save'))}</button></div></div>`;
+    box.hidden = false;
+    const close = () => { box.hidden = true; box.innerHTML = ''; box._esc = null; document.body.classList.remove('modal-open'); };
+    for (const x of box.querySelectorAll('[data-x]')) x.onclick = close;
+    box._esc = close; box.onmousedown = (e) => { if (e.target === box) close(); };
+    $('[data-copy]', box).onclick = async () => { toast(t(await api.shotCopy(r.tok) ? 'copied' : 'shot_err')); };
+    $('[data-save]', box).onclick = async () => { const s = await api.shotSave(r.tok).catch(() => null); if (s) { toast(t('shot_saved', { n: s.name })); close(); } else toast(t('shot_err')); };
   }
 
   /* ───────────── مدير المهام ───────────── */
@@ -1700,11 +1773,27 @@
     siteClearNo: () => siteRefresh(),
     siteClearYes: async () => { const tb = cur(); if (!tb) return; await api.siteClearData(tb.wcId); closeMenu(); toast(t('si_cleared')); if (tb.ready) tb.wv.reload(); },
     sitePermsList: () => openSitePerms(),
+    shotMenu: () => { closeMenu(); openShotChooser(); },
+    shotVisible: () => takeShot('visible'),
+    shotFull: () => takeShot('full'),
     taskManager: () => { closeMenu(); openTaskManager(); },
     tmKill: async (el) => { el.disabled = true; await api.tmKill(Number(el.dataset.pid)).catch(() => {}); },
     tmDiscard: async (el) => { const n = Number(el.dataset.id); const tb = tabs.find((x) => x.id === n); if (tb) await discardTab(tb); el.disabled = true; },
     tabReload: (el) => { closeMenu(); const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (tb && tb.ready) tb.wv.reload(); },
     tabDup: (el) => { closeMenu(); const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (tb && tb.url) createTab(tb.url, { after: tb, pinned: tb.pinned }); },
+    tabSplit: (el) => {
+      closeMenu();
+      const tb = tabs.find((x) => x.id === Number(el.dataset.id)); const p = splitPartner(tb); if (!p) return;
+      const a = tb.id === activeId ? tb : p; const b = a === tb ? p : tb;
+      split = { a: a.id, b: b.id };
+      activate(tb.id);
+    },
+    tabSplitClose: () => { closeMenu(); closeSplit(); },
+    tabNewWin: async (el) => {
+      closeMenu();
+      const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (!tb || tabs.length < 2) return;
+      if (await api.newWindowWith([tb.url]).catch(() => false)) closeTab(tb.id);
+    },
     tabPin: (el) => { closeMenu(); togglePin(Number(el.dataset.id)); },
     tabMute: (el) => { closeMenu(); toggleMute(Number(el.dataset.id)); },
     tabClose: (el) => { closeMenu(); closeTab(Number(el.dataset.id)); },
@@ -1732,6 +1821,7 @@
       if (/^(https?|file):/i.test(u)) { tb.url = u; try { tb.title = tb.wv.getTitle() || tb.title; } catch { /* تجاهل */ } renderTabs(); updateToolbar(); }
       else resetToNew(tb);
     },
+    certProceed: async () => { const tb = cur(); if (!tb || !tb.error) return; const u = tb.error.url; if (!(await api.certProceed(u))) return; try { certBypass.add(new URL(u).host); } catch { /* تجاهل */ } navigate(tb, u); },
     safeMore: () => { const m = $('#errpage .dz-more'); if (m) m.hidden = !m.hidden; },
     safeProceed: async () => { const tb = cur(); if (!tb || !tb.error) return; const u = tb.error.url; await api.safeProceed(u); navigate(tb, u); },
     safeRefresh: async (el) => { el.disabled = true; el.textContent = t('safe_updating'); await api.safeRefresh().catch(() => {}); refreshPanelBody(); },
@@ -2007,7 +2097,6 @@
     idmDetect: async () => { const p = await api.idmDetect(); if (p) await setSetting({ idmPath: p }); else toast(t('idm_notfound')); },
     idmBrowse: async () => { const p = await api.idmBrowse(); if (p) await setSetting({ idmPath: p }); },
     quitApp: () => api.quitApp(),
-    diagPage: (el) => api.diagPage(el.dataset.arg),
     dlCancel: async (el) => { await api.dlCancel(el.dataset.id); dlRefreshAll(); },
     dlPause: async (el) => { await api.dlPause(el.dataset.id); dlRefreshAll(); },
     dlResume: async (el) => { await api.dlResume(el.dataset.id); dlRefreshAll(); },
@@ -2093,6 +2182,8 @@
     'new-private': () => api.newPrivateWindow(),
     'reopen-tab': () => reopenClosed(),
     'task-manager': () => openTaskManager(),
+    pip: () => doPip(),
+    screenshot: () => openShotChooser(),
     'clear-data': () => ACTIONS.clearData(),
     back: () => goBack(), forward: () => goForward(), home: () => goHome(),
     devtools: () => ACTIONS.devtools(),
@@ -2517,6 +2608,7 @@
     $('#pop').addEventListener('contextmenu', (e) => { const b = e.target.closest('.mi[data-url]'); if (b && b.dataset.act === 'openBm') { e.preventDefault(); bmContext(b, e); } });
     api.on('settings-changed', (s) => { const prev = S.language; S = s; afterSettings(prev); });
     api.on('update-state', setUpd);
+    api.on('pip-result', pipMsg);
     api.on('perm-ask', (q) => {
       const tb = tabs.find((x) => x.wcId === q.wcId); if (!tb) { api.permAnswer(q.id, 'dismiss'); return; }
       tb.permQ = (tb.permQ || []).concat(q);

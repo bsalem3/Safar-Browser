@@ -1,6 +1,6 @@
 'use strict';
 const {
-  app, BrowserWindow, ipcMain, session, safeStorage, dialog, Menu, clipboard, webContents, net, shell, screen, protocol
+  app, BrowserWindow, ipcMain, session, safeStorage, dialog, Menu, clipboard, ClipboardItem, webContents, net, shell, screen, protocol, nativeImage
 } = require('electron');
 protocol.registerSchemesAsPrivileged([{ scheme: 'safar-source', privileges: { standard: true, secure: true } }]);
 const path = require('path');
@@ -517,12 +517,12 @@ const L = {
     paste: 'لصق', pastePlain: 'لصق كنص عادي', del: 'حذف', selectAll: 'تحديد الكل',
     openTab: 'فتح الرابط في تبويب جديد', copyLink: 'نسخ عنوان الرابط', saveImage: 'حفظ الصورة',
     copyImage: 'نسخ عنوان الصورة', inspect: 'فحص العنصر', search: 'بحث عن «{q}»', print: 'طباعة',
-    mediaDl: 'تنزيل الفيديو أو الصوت…', idm: 'تنزيل بواسطة IDM', openSplit: 'فتح الرابط في عرض مقسّم', addDict: 'إضافة «{w}» إلى القاموس', noSugg: 'لا توجد اقتراحات',  viewSource: 'عرض مصدر الصفحة', saveAs: 'حفظ باسم…', qrPage: 'إنشاء رمز QR لهذه الصفحة', qrLink: 'إنشاء رمز QR لهذا الرابط', saved: 'حفظ الصفحة',  copyImg: 'نسخ الصورة', openImg: 'فتح الصورة في تبويب جديد', pasteGo: 'لصق وانتقل إلى', pasteSearch: 'لصق وابحث عن' },
+    pip: 'صورة داخل صورة', shot: 'لقطة شاشة…', mediaDl: 'تنزيل الفيديو أو الصوت…', idm: 'تنزيل بواسطة IDM', openSplit: 'فتح الرابط في عرض مقسّم', addDict: 'إضافة «{w}» إلى القاموس', noSugg: 'لا توجد اقتراحات',  viewSource: 'عرض مصدر الصفحة', saveAs: 'حفظ باسم…', qrPage: 'إنشاء رمز QR لهذه الصفحة', qrLink: 'إنشاء رمز QR لهذا الرابط', saved: 'حفظ الصفحة',  copyImg: 'نسخ الصورة', openImg: 'فتح الصورة في تبويب جديد', pasteGo: 'لصق وانتقل إلى', pasteSearch: 'لصق وابحث عن' },
   en: { back: 'Back', forward: 'Forward', reload: 'Reload', undo: 'Undo', redo: 'Redo', copy: 'Copy', cut: 'Cut',
     paste: 'Paste', pastePlain: 'Paste as plain text', del: 'Delete', selectAll: 'Select all',
     openTab: 'Open link in new tab', copyLink: 'Copy link address', saveImage: 'Save image',
     copyImage: 'Copy image address', inspect: 'Inspect element', search: 'Search for “{q}”', print: 'Print',
-    mediaDl: 'Download video or audio…', idm: 'Download with IDM', openSplit: 'Open link in split view', addDict: 'Add “{w}” to dictionary', noSugg: 'No suggestions',  viewSource: 'View page source', saveAs: 'Save as…', qrPage: 'Create QR code for this page', qrLink: 'Create QR code for this link', saved: 'Save page',  copyImg: 'Copy image', openImg: 'Open image in new tab', pasteGo: 'Paste and go to', pasteSearch: 'Paste and search for' }
+    pip: 'Picture in picture', shot: 'Screenshot…', mediaDl: 'Download video or audio…', idm: 'Download with IDM', openSplit: 'Open link in split view', addDict: 'Add “{w}” to dictionary', noSugg: 'No suggestions',  viewSource: 'View page source', saveAs: 'Save as…', qrPage: 'Create QR code for this page', qrLink: 'Create QR code for this link', saved: 'Save page',  copyImg: 'Copy image', openImg: 'Open image in new tab', pasteGo: 'Paste and go to', pasteSearch: 'Paste and search for' }
 };
 const ENGINE_URLS = {
   duckduckgo: 'https://duckduckgo.com/?q=%s', brave: 'https://search.brave.com/search?q=%s',
@@ -671,10 +671,10 @@ function shortcutFor(input) {
       tab: 'next-tab', p: 'print', j: 'downloads', s: 'save-page', u: 'view-source' })[k] || null;
   }
   if (ctrl && input.shift && !input.alt) {
-    return ({ b: 'toggle-bookmarks-bar', n: 'new-private', t: 'reopen-tab', tab: 'prev-tab', delete: 'clear-data' })[k] || null;
+    return ({ b: 'toggle-bookmarks-bar', n: 'new-private', t: 'reopen-tab', s: 'screenshot', tab: 'prev-tab', delete: 'clear-data' })[k] || null;
   }
   if (input.alt && !ctrl) {
-    return ({ arrowleft: 'back', arrowright: 'forward', home: 'home' })[k] || null;
+    return ({ arrowleft: 'back', arrowright: 'forward', home: 'home', p: 'pip' })[k] || null;
   }
   if (k === 'escape' && input.shift && !ctrl && !input.alt) return 'task-manager';
   if (k === 'f5') return 'reload';
@@ -746,6 +746,7 @@ app.on('web-contents-created', (e, contents) => {
     const tpl = [];
     const idmUrl = p.linkURL || (['video', 'audio', 'image'].includes(p.mediaType) ? p.srcURL : '');
     if (settings.idmLite && /^https?:/i.test(idmUrl || '') && idmExe()) tpl.push({ label: l.idm, click: () => sendToIdm(idmUrl, { referer: contents.getURL(), session: contents.session }) }, { type: 'separator' });
+    if (p.mediaType === 'video') tpl.push({ label: l.pip, accelerator: 'Alt+P', click: () => pipToggle(contents).then((r) => { if (r !== 'ok' && r !== 'closed' && win) win.webContents.send('pip-result', r); }) });
     if (p.mediaType === 'video' || p.mediaType === 'audio') tpl.push({ label: l.mediaDl, click: () => win && win.webContents.send('media-open', { id: contents.id }) }, { type: 'separator' });
     if (p.linkURL) {
       tpl.push(
@@ -788,6 +789,7 @@ app.on('web-contents-created', (e, contents) => {
         { label: l.saveAs, accelerator: 'CmdOrCtrl+S', click: () => savePageAs(contents, win) },
         { label: l.viewSource, accelerator: 'CmdOrCtrl+U', click: () => viewSource(contents, win) },
         { label: l.qrPage, click: () => showQr(contents.getURL(), win) },
+        { label: l.shot, accelerator: 'CmdOrCtrl+Shift+S', click: () => win && win.webContents.send('shortcut', 'screenshot') },
         { label: l.mediaDl, click: () => win && win.webContents.send('media-open', { id: contents.id }) });
     }
     if (p.linkURL && /^https?:/i.test(p.linkURL)) tpl.push({ label: l.qrLink, click: () => showQr(p.linkURL, win) });
@@ -1215,12 +1217,130 @@ handle('app:gpuInfo', () => {
   let st = {}; try { st = app.getGPUFeatureStatus() || {}; } catch { /* تجاهل */ }
   return { boot: GPU_AT_BOOT, active: GPU_AT_BOOT && /^enabled/.test(String(st.gpu_compositing || '')), video: /^enabled/.test(String(st.video_decode || '')) };
 });
-// صفحات تشخيص كرت الشاشة وتشغيل الفيديو من Chromium (قائمة ثابتة فقط)
-handle('app:diag', (e, name) => {
-  const url = { gpu: 'chrome://gpu', media: 'chrome://media-internals' }[name]; if (!url) return false;
-  const w = new BrowserWindow({ width: 1000, height: 800, autoHideMenuBar: true, title: 'Safar — ' + url, icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
-  w.loadURL(url).catch(() => {});
+/* ───────────── صورة داخل صورة ───────────── */
+// يختار الفيديو الذي يعمل الآن (أو الأكبر)، ويبدّل: إن كانت النافذة العائمة مفتوحة تُغلق
+const PIP_SCRIPT = `(async () => {
+  try {
+    if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return 'closed'; }
+    const vs = [...document.querySelectorAll('video')].filter((v) => v.readyState > 0 || v.currentSrc);
+    if (!vs.length) return 'none';
+    const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+    const v = vs.filter((x) => !x.paused).sort((a, b) => area(b) - area(a))[0] || vs.sort((a, b) => area(b) - area(a))[0];
+    if (v.disablePictureInPicture || !document.pictureInPictureEnabled) return 'blocked';
+    await v.requestPictureInPicture();
+    return 'ok';
+  } catch (e) { return /NotAllowed|Security|disabled/i.test(String(e && e.name) + String(e && e.message)) ? 'blocked' : 'err'; }
+})()`;
+async function pipToggle(wc) {
+  if (!wc || wc.isDestroyed()) return 'none';
+  const frames = [wc.mainFrame, ...wc.mainFrame.framesInSubtree.filter((f) => f !== wc.mainFrame)];
+  let best = 'none';
+  for (const f of frames) {
+    let r = 'none';
+    try { r = await Promise.race([f.executeJavaScript(PIP_SCRIPT, true), new Promise((res) => setTimeout(() => res('err'), 3000))]); } catch { r = 'err'; }
+    if (r === 'ok' || r === 'closed') return r;
+    if (r === 'blocked' || (r === 'err' && best === 'none')) best = r;
+  }
+  return best;
+}
+handle('pip:toggle', async (e, id) => { const wc = mediaWc(id); return wc && wc.getType() === 'webview' ? pipToggle(wc) : 'none'; });
+
+/* ───────────── لقطة شاشة للصفحة (الجزء الظاهر أو الصفحة كاملة) ───────────── */
+const shots = new Map();   // رمز -> { png, host }
+const SHOT_MAX = 16384;
+// الصفحة كاملة: تمرير الصفحة قطعة قطعة والتقاط كل جزء ثم لصقها فوق بعض (كما تفعل إضافات Chrome)
+// العناصر الثابتة (الشريط العلوي اللاصق مثلًا) تُخفى بعد الجزء الأول كي لا تتكرر
+const SHOT_PREP = `(() => {
+  const d = document.documentElement;
+  const st = { x: scrollX, y: scrollY, sb: d.style.scrollBehavior };
+  d.style.scrollBehavior = 'auto';
+  const fixed = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const p = getComputedStyle(el).position;
+    if (p === 'fixed' || p === 'sticky') fixed.push(el);
+    if (fixed.length > 200) break;
+  }
+  window.__safarShot = { st, fixed, vis: fixed.map((e) => e.style.visibility) };
+  return { h: Math.max(d.scrollHeight, document.body ? document.body.scrollHeight : 0), vh: innerHeight, vw: innerWidth };
+})()`;
+const SHOT_HIDE = `(() => { const s = window.__safarShot; if (s) for (const e of s.fixed) e.style.visibility = 'hidden'; return 1; })()`;
+const SHOT_DONE = `(() => { const s = window.__safarShot; if (!s) return 0; s.fixed.forEach((e, i) => { e.style.visibility = s.vis[i]; });
+  window.scrollTo(s.st.x, s.st.y); document.documentElement.style.scrollBehavior = s.st.sb; delete window.__safarShot; return 1; })()`;
+const nextFrame = (wc) => wc.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))))').catch(() => {});
+async function captureFull(wc) {
+  const cssKey = await wc.insertCSS('html::-webkit-scrollbar, body::-webkit-scrollbar { display: none !important; }').catch(() => null);   // بلا شريط تمرير في كل جزء
+  const info = await wc.executeJavaScript(SHOT_PREP);
+  try {
+    if (!info || !info.vh || info.h <= info.vh + 2) return null;   // لا يوجد ما يُمرَّر: الجزء الظاهر يكفي
+    let first = null; let sf = 1; let W = 0; let total = 0; let H = 0; let out = null;
+    for (let pos = 0, n = 0; ; n++) {
+      const y = Math.min(pos, Math.max(0, (total || info.h) - info.vh));
+      await wc.executeJavaScript(`window.scrollTo(0, ${y}); ${n > 0 ? SHOT_HIDE : '1'}`);
+      await nextFrame(wc);
+      const real = await wc.executeJavaScript('scrollY');
+      const img = await wc.capturePage();
+      const sz = img.getSize();
+      if (!first) {
+        first = img; W = sz.width; sf = sz.width / info.vw;
+        total = Math.min(info.h, Math.floor(SHOT_MAX / sf));
+        H = Math.round(total * sf);
+        out = Buffer.alloc(W * H * 4);
+      }
+      if (sz.width !== W) break;   // تغيّر حجم النافذة أثناء الالتقاط
+      const bmp = img.toBitmap();
+      const dy = Math.round(real * sf);
+      const rows = Math.min(sz.height, H - dy);
+      if (rows > 0) bmp.copy(out, dy * W * 4, 0, rows * W * 4);
+      if (real + info.vh >= total - 1 || n > 80) break;
+      pos = real + info.vh;
+    }
+    const png = nativeImage.createFromBitmap(out, { width: W, height: H, scaleFactor: 1 }).toPNG();
+    return { png, truncated: info.h > total };
+  } finally { await wc.executeJavaScript(SHOT_DONE).catch(() => {}); if (cssKey) wc.removeInsertedCSS(cssKey).catch(() => {}); }
+}
+handle('shot:take', async (e, id, mode) => {
+  const wc = mediaWc(id); if (!wc || wc.getType() !== 'webview') return null;
+  let png = null; let truncated = false;
+  try {
+    if (mode === 'full') { const r = await captureFull(wc); if (r) ({ png, truncated } = r); else mode = 'visible'; }
+  } catch { png = null; }
+  if (!png) { try { png = (await wc.capturePage()).toPNG(); } catch { return null; } mode = mode === 'full' ? 'visible-fallback' : 'visible'; }
+  const img = nativeImage.createFromBuffer(png); const sz = img.getSize();
+  if (!sz.width || !sz.height) return null;
+  for (const k of [...shots.keys()].slice(0, Math.max(0, shots.size - 4))) shots.delete(k);   // آخر خمس لقطات فقط في الذاكرة
+  const tok = crypto.randomBytes(8).toString('hex');
+  let host = 'page'; try { host = new URL(wc.getURL()).hostname.replace(/^www\./, '') || 'page'; } catch { /* تجاهل */ }
+  shots.set(tok, { png, host, priv: wc.session !== mainSes() });
+  const thumb = sz.width > 900 ? img.resize({ width: 900 }) : img;
+  return { tok, w: sz.width, h: sz.height, truncated, fallback: mode === 'visible-fallback', preview: thumb.toDataURL() };
+});
+handle('shot:copy', async (e, tok) => {
+  const s = shots.get(String(tok)); if (!s) return false;
+  try {
+    if (typeof clipboard.writeImage === 'function') clipboard.writeImage(nativeImage.createFromBuffer(s.png));
+    else await clipboard.write([new ClipboardItem({ 'image/png': new Blob([s.png], { type: 'image/png' }) })]);   // واجهة الحافظة الحديثة في Electron
+    return true;
+  } catch { return false; }
+});
+handle('shot:save', (e, tok) => {
+  const s = shots.get(String(tok)); if (!s) return null;
+  const d = new Date(); const p2 = (n) => String(n).padStart(2, '0');
+  const base = `${s.host.replace(/[^\w.-]+/g, '_')} ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`;
+  const dir = app.getPath('downloads'); let f = path.join(dir, base + '.png'); let i = 2;
+  while (fs.existsSync(f)) f = path.join(dir, `${base} (${i++}).png`);
+  fs.writeFileSync(f, s.png);
+  if (!s.priv) {   // لا يُسجَّل شيء من النوافذ الخاصة
+    downloads.unshift({ id: crypto.randomUUID(), name: path.basename(f), url: '', path: f, total: s.png.length, received: s.png.length, state: 'completed', t: Date.now() });
+    if (downloads.length > 300) downloads.length = 300; dlSave(); dlNotify();
+  }
+  return { path: f, name: path.basename(f) };
+});
+
+// «فتح في نافذة جديدة» من قائمة التبويب
+handle('win:newWithUrls', (e, urls) => {
+  const ok = (Array.isArray(urls) ? urls : []).filter((u) => typeof u === 'string' && /^(https?|file):\/\//i.test(u) && u.length < 8192).slice(0, 20);
+  if (!ok.length) return false;
+  startUrls.push(...ok); createWindow(false);
   return true;
 });
 handle('app:quit', () => { app.quit(); return true; });
@@ -1723,6 +1843,25 @@ handle('shield:allow', (e, host, allow) => {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('settings-changed', settings);
   return true;
 });
+
+/* ───────────── شهادات غير موثوقة (مثل صفحة الراوتر): صفحة تحذير مع «المتابعة» كما في Chrome ───────────── */
+const certAllow = new Set();   // مواقع اختار المستخدم المتابعة إليها رغم الشهادة (حتى إغلاق سفر)
+const certErrs = new Map();    // معرّف الصفحة -> آخر خطأ شهادة للإطار الرئيسي
+app.on('certificate-error', (event, wc, url, error, cert, callback, isMainFrame) => {
+  let host = ''; try { host = new URL(url).host; } catch { /* تجاهل */ }
+  if (host && certAllow.has(host)) { event.preventDefault(); callback(true); return; }
+  if (wc && (isMainFrame === undefined || isMainFrame)) {
+    certErrs.set(wc.id, { url, host, error: String(error || ''), issuer: (cert && cert.issuerName) || '', subject: (cert && cert.subjectName) || '', expiry: (cert && cert.validExpiry) || 0, t: Date.now() });
+  }
+  callback(false);
+});
+handle('cert:why', (e, id, url) => {
+  const c = certErrs.get(Number(id)); if (!c || Date.now() - c.t > 120000) return null;
+  try { if (url && new URL(url).host !== c.host) return null; } catch { return null; }
+  return c;
+});
+handle('cert:proceed', (e, url) => { try { const u = new URL(url); if (u.protocol !== 'https:') return false; certAllow.add(u.host); return true; } catch { return false; } });
+handle('cert:bypassed', () => [...certAllow]);
 
 handle('safe:why', (e, id, url) => {
   const h = safeHits.get(Number(id));

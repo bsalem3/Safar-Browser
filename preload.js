@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
-const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state', 'safe-blocked', 'perm-ask', 'perm-cancel', 'site-perms-changed'];
+const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state', 'safe-blocked', 'perm-ask', 'perm-cancel', 'site-perms-changed', 'pip-result'];
 
 contextBridge.exposeInMainWorld('safar', {
   platform: process.platform,
@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('safar', {
   startUrls: () => inv('app:startUrls'),
   defaultStatus: () => inv('default:status'),
   defaultMake: () => inv('default:make'),
-  diagPage: (n) => inv('app:diag', n),
+  newWindowWith: (urls) => inv('win:newWithUrls', urls),
   mediaStatus: () => inv('media:status'),
   mediaList: (wcId, pageUrl) => inv('media:list', wcId, pageUrl),
   mediaScan: (wcId) => inv('media:scan', wcId),
@@ -90,6 +90,12 @@ contextBridge.exposeInMainWorld('safar', {
   clearData: (o) => inv('data:clear', o),
   getSession: () => inv('session:get'),
   tabMem: (id) => inv('tab:mem', id),
+  pipToggle: (id) => inv('pip:toggle', id),
+  shotTake: (id, mode) => inv('shot:take', id, mode),
+  shotCopy: (tok) => inv('shot:copy', tok),
+  shotSave: (tok) => inv('shot:save', tok),
+  certWhy: (id, url) => inv('cert:why', id, url),
+  certProceed: (url) => inv('cert:proceed', url),
   permAnswer: (id, ans) => inv('perm:answer', id, ans),
   siteInfo: (id) => inv('site:info', id),
   siteSetPerm: (id, kind, val) => inv('site:setPerm', id, kind, val),
