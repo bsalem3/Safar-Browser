@@ -2146,54 +2146,95 @@
     $('#scrim').onmousedown = closeMenu;
     $('#shield').onclick = () => (!$('#pop').hidden && $('#pop').dataset.kind === 'shield' ? closeMenu() : openShield());
 
-    // سحب التبويبات لإعادة ترتيبها (المثبّتة تبقى مع المثبّتة، وغير المثبّتة مع غير المثبّتة)
+    // سحب التبويبات بأسلوب Chrome: التبويب يتبع الفأرة بسلاسة، والبقية تنزاح بحركة ناعمة، والترتيب يُعتمد عند الإفلات
+    // (المثبّتة تبقى مع المثبّتة، وغير المثبّتة مع غير المثبّتة)
     let tdrag = null; let tdragJust = false;
+    const tabEls = () => [...$('#tabs').children];
     $('#tabs').addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       const tabEl = e.target.closest('.tab'); if (!tabEl || e.target.closest('.tclose, .taud')) return;
-      tdrag = { id: Number(tabEl.dataset.id), x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, el: tabEl };
+      tdrag = { id: Number(tabEl.dataset.id), x: e.clientX, y: e.clientY, on: false, el: tabEl, raf: 0, lx: e.clientX };
     });
+    function tdragStart() {
+      const d = tdrag; const me = tabs.find((x) => x.id === d.id); if (!me) { tdrag = null; return; }
+      d.on = true; hideCard();
+      if (activeId !== d.id) activate(d.id);
+      d.el = $(`#tabs .tab[data-id="${d.id}"]`) || d.el;
+      // صورة ثابتة للمواضع الأصلية؛ كل الحسابات تعتمد عليها فلا يتذبذب الترتيب
+      d.items = tabEls().map((n) => { const r = n.getBoundingClientRect(); const tb = tabs.find((x) => x.id === Number(n.dataset.id)); return { n, id: Number(n.dataset.id), pinned: !!(tb && tb.pinned), l: r.left, w: r.width, c: r.left + r.width / 2 }; });
+      d.me = d.items.find((it) => it.id === d.id);
+      d.group = d.items.filter((it) => it.pinned === d.me.pinned);
+      const gl = Math.min(...d.group.map((it) => it.l)); const gr = Math.max(...d.group.map((it) => it.l + it.w));
+      d.minDx = gl - d.me.l; d.maxDx = gr - (d.me.l + d.me.w);
+      const sorted = [...d.items].sort((a, b) => a.l - b.l);
+      d.gap = sorted.length > 1 ? Math.max(0, sorted[1].l - (sorted[0].l + sorted[0].w)) : 2;
+      d.target = d.group.indexOf(d.me);
+      for (const it of d.items) { it.n.style.transition = it === d.me ? 'none' : 'transform .16s cubic-bezier(.2,.8,.2,1)'; it.n.style.willChange = 'transform'; }
+      Object.assign(d.me.n.style, { zIndex: '3', position: 'relative' });
+      d.me.n.classList.add('dragging');
+      document.body.classList.add('tabdragging');
+    }
+    function tdragFrame() {
+      const d = tdrag; if (!d) return; d.raf = 0;
+      const dx = Math.max(d.minDx, Math.min(d.maxDx, d.lx - d.x));
+      d.me.n.style.transform = `translateX(${dx}px)`;
+      const cc = d.me.c + dx;   // مركز التبويب المسحوب الآن
+      const from = d.group.indexOf(d.me);
+      // التبويبات التي تجاوز المسحوبُ منتصفَها تنزاح مكانه
+      const shift = d.me.w + d.gap;
+      let target = from;
+      for (const it of d.group) {
+        if (it === d.me) continue;
+        const passed = Math.sign(it.c - d.me.c) * (cc - it.c) >= -1;   // في اتجاهه ووصل منتصفه (حتى عند حافة المجموعة)
+        it.n.style.transform = passed ? `translateX(${Math.sign(d.me.c - it.c) * shift}px)` : '';
+        if (passed) target += d.group.indexOf(it) > from ? 1 : -1;
+      }
+      d.target = target;
+    }
     window.addEventListener('pointermove', (e) => {
-      if (!tdrag) return;
-      if (!tdrag.on) {
-        if (Math.abs(e.clientX - tdrag.x) < 6 && Math.abs(e.clientY - tdrag.y) < 6) return;
-        tdrag.on = true; hideCard();
-        try { tdrag.el.setPointerCapture(tdrag.pid); } catch { /* تجاهل */ }
-        if (activeId !== tdrag.id) activate(tdrag.id);
-        document.body.classList.add('tabdragging');
-        const n = $(`#tabs .tab[data-id="${tdrag.id}"]`); if (n) n.classList.add('dragging');
+      const d = tdrag; if (!d) return;
+      if (!d.on) {
+        if (Math.abs(e.clientX - d.x) < 5 && Math.abs(e.clientY - d.y) < 5) return;
+        tdragStart(); if (!tdrag) return;
       }
-      const me = tabs.find((x) => x.id === tdrag.id); if (!me) return;
-      for (const n of $('#tabs').children) {
-        const id = Number(n.dataset.id); if (id === tdrag.id) continue;
-        const r = n.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right) continue;
-        const other = tabs.find((x) => x.id === id);
-        if (!other || other.pinned !== me.pinned) break;
-        // نتجاوز منتصف التبويب الآخر فقط، فلا يتذبذب الترتيب بين تبويبين
-        const mid = (r.left + r.right) / 2; const from = tabs.indexOf(me); const to = tabs.indexOf(other);
-        const rtl = document.documentElement.dir === 'rtl';
-        const forward = to > from;   // بعده في الترتيب
-        const pastMid = rtl ? (forward ? e.clientX < mid : e.clientX > mid) : (forward ? e.clientX > mid : e.clientX < mid);
-        if (!pastMid) break;
-        tabs.splice(from, 1); tabs.splice(to, 0, me);
-        renderTabs();
-        const dn = $(`#tabs .tab[data-id="${tdrag.id}"]`); if (dn) dn.classList.add('dragging');
-        break;
-      }
+      d.lx = e.clientX;
+      if (!d.raf) d.raf = requestAnimationFrame(tdragFrame);
     });
     const endTabDrag = () => {
-      if (!tdrag) return;
-      if (tdrag.on) {
-        tdragJust = true; setTimeout(() => { tdragJust = false; }, 0);
-        document.body.classList.remove('tabdragging');
-        for (const n of $('#tabs').querySelectorAll('.dragging')) n.classList.remove('dragging');
+      const d = tdrag; if (!d) return;
+      tdrag = null;
+      if (!d.on) return;
+      if (d.raf) { cancelAnimationFrame(d.raf); tdragFrame.call(null); }
+      tdragJust = true; setTimeout(() => { tdragJust = false; }, 0);
+      document.body.classList.remove('tabdragging');
+      const before = d.me.n.getBoundingClientRect().left;   // موضعه المرئي لحظة الإفلات
+      // اعتماد الترتيب الجديد
+      const me = tabs.find((x) => x.id === d.id);
+      const from = d.group.indexOf(d.me);
+      if (me && d.target !== from) {
+        const other = tabs.find((x) => x.id === d.group[d.target].id);
+        tabs.splice(tabs.indexOf(me), 1);
+        const ti = tabs.indexOf(other);
+        tabs.splice(d.target > from ? ti + 1 : ti, 0, me);
         saveSessionSoon();
       }
-      tdrag = null;
+      for (const it of d.items) { it.n.style.transition = 'none'; it.n.style.transform = ''; }
+      renderTabs();
+      // FLIP: التبويب ينزلق من حيث أفلتّه إلى مكانه الجديد بدل القفز
+      const n = $(`#tabs .tab[data-id="${d.id}"]`);
+      if (n) {
+        const after = n.getBoundingClientRect().left;
+        n.style.transform = `translateX(${before - after}px)`;
+        void n.offsetWidth;
+        n.style.transition = 'transform .16s cubic-bezier(.2,.8,.2,1)'; n.style.transform = '';
+        n.addEventListener('transitionend', () => { n.classList.remove('dragging'); n.style.zIndex = ''; }, { once: true });
+        setTimeout(() => { n.classList.remove('dragging'); n.style.zIndex = ''; }, 300);
+      }
+      setTimeout(() => { for (const it of d.items) { it.n.style.transition = ''; it.n.style.willChange = ''; } }, 220);
     };
     window.addEventListener('pointerup', endTabDrag);
     window.addEventListener('pointercancel', endTabDrag);
+    window.addEventListener('blur', endTabDrag);
     $('#tabs').addEventListener('click', (e) => {
       if (tdragJust) return;
       const tabEl = e.target.closest('.tab');
