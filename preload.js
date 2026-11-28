@@ -89,6 +89,7 @@ contextBridge.exposeInMainWorld('safar', {
 
   clearData: (o) => inv('data:clear', o),
   getSession: () => inv('session:get'),
+  tabMem: (id) => inv('tab:mem', id),
   updateState: () => inv('update:state'),
   updateCheck: () => inv('update:check'),
   updateRestart: () => inv('update:restart'),

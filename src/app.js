@@ -376,7 +376,7 @@
       const cls = `tab ${tb.id === activeId ? 'active' : ''} ${inSplit(tb.id) ? 'insplit' : ''} ${tb.pinned ? 'pinned' : ''}`;
       if (n.className !== cls) n.className = cls;
       const title = tabTitle(tb);
-      if (n._t !== title) { n._t = title; n.title = title; n._ttl.textContent = title; }
+      if (n._t !== title) { n._t = title; n.setAttribute('aria-label', title); n._ttl.textContent = title; }
       const aud = tb.muted ? 'volx' : tb.audible ? 'vol' : '';
       if (n._a !== aud) {
         n._a = aud; n._aud.hidden = !aud; n._aud.innerHTML = aud ? icon(aud) : '';
@@ -1878,6 +1878,40 @@
       else if (e.target.closest('.taud')) toggleMute(id);
       else activate(id);
     });
+    // بطاقة التبويب عند المرور: العنوان والموقع واستخدام الذاكرة (كما في Chrome)
+    let cardTab = null; let cardT = null; let cardIv = null;
+    const hideCard = () => { clearTimeout(cardT); clearInterval(cardIv); cardTab = null; $('#tabcard').hidden = true; };
+    const fillMem = async (tb) => {
+      const el = $('#tabcard .tc-mem');
+      if (!tb.wcId || tb.isNew || tb.internal) { el.textContent = ''; return; }
+      const m = await api.tabMem(tb.wcId).catch(() => null);
+      if (cardTab !== tb.id) return;
+      el.innerHTML = m ? esc(t('tab_mem', { m: '\u0000' })).replace('\u0000', `<bdi dir="ltr">${esc(fmtSize(m.bytes))}</bdi>`) + (m.shared > 1 ? '<br>' + esc(t('tab_mem_shared', { n: m.shared })) : '') : '';
+    };
+    const showCard = (tabEl) => {
+      const tb = tabs.find((x) => x.id === Number(tabEl.dataset.id)); if (!tb) return;
+      cardTab = tb.id;
+      const c = $('#tabcard');
+      c.querySelector('b').textContent = tabTitle(tb);
+      c.querySelector('.tc-host').textContent = tb.isNew || tb.internal ? '' : (/^file:/i.test(tb.url) ? safeDecode(tb.url) : hostname(tb.url) || tb.url);
+      c.querySelector('.tc-mem').textContent = '';
+      const r = tabEl.getBoundingClientRect();
+      c.hidden = false;
+      const w = c.offsetWidth;
+      const rtl = document.documentElement.dir === 'rtl';
+      c.style.left = Math.round(Math.max(6, Math.min(rtl ? r.right - w : r.left, innerWidth - w - 6))) + 'px';
+      c.style.top = Math.round(r.bottom + 4) + 'px';
+      fillMem(tb); clearInterval(cardIv); cardIv = setInterval(() => { const x = tabs.find((y) => y.id === cardTab); if (x) fillMem(x); }, 2000);
+    };
+    $('#tabs').addEventListener('mouseover', (e) => {
+      const tabEl = e.target.closest('.tab'); if (!tabEl) return;
+      if (cardTab === Number(tabEl.dataset.id)) return;
+      clearTimeout(cardT);
+      if (!$('#tabcard').hidden) showCard(tabEl); else cardT = setTimeout(() => showCard(tabEl), 450);
+    });
+    $('#tabs').addEventListener('mouseleave', hideCard);
+    $('#tabs').addEventListener('mousedown', hideCard);
+    window.addEventListener('blur', hideCard);
     $('#tabs').addEventListener('contextmenu', (e) => {
       const tabEl = e.target.closest('.tab'); if (!tabEl) return;
       e.preventDefault(); tabContext(Number(tabEl.dataset.id), e);

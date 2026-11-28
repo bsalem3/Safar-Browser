@@ -1397,6 +1397,15 @@ function updSchedule(first) {
 function applyUpdateOnExit() {   // تحديث جاهز + إغلاق المتصفح = تثبيت صامت بلا إعادة فتح
   if (UPDATE_ON && settings.autoUpdate && updater.state.state === 'ready') updater.launchInstaller(false);
 }
+// ذاكرة التبويب (لبطاقة التبويب): ذاكرة عملية الصفحة. صفحات الموقع نفسه قد تتشارك عملية واحدة
+handle('tab:mem', (e, id) => {
+  const wc = mediaWc(id); if (!wc || wc.getType() !== 'webview') return null;
+  const pid = wc.getOSProcessId(); if (!pid) return null;
+  const m = app.getAppMetrics().find((x) => x.pid === pid); if (!m || !m.memory) return null;
+  const kb = m.memory.privateBytes || m.memory.workingSetSize || 0;
+  const shared = webContents.getAllWebContents().filter((c) => !c.isDestroyed() && c.getType() === 'webview' && c.getOSProcessId() === pid).length;
+  return { bytes: kb * 1024, shared };
+});
 handle('update:state', () => updState(updater.state));
 handle('update:check', async () => { if (!UPDATE_ON) return updState(updater.state); await updater.check(true); return updState(updater.state); });
 handle('update:restart', () => {
