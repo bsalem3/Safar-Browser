@@ -1,6 +1,6 @@
 {
   "name": "safar-browser",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "سفر — متصفح خاص وحديث بدون تتبّع | Safar — a private, modern browser",
   "main": "main.js",
   "author": "Safar",
@@ -32,6 +32,7 @@
       "pwlock.js",
       "hello.js",
       "media.js",
+      "update.js",
       "ext-polyfill.template.js",
       "ext-compat.js",
       "webview-preload.js",

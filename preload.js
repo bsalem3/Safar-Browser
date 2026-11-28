@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
-const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio'];
+const EVENTS = ['shortcut', 'open-url', 'open-url-bg', 'blocked', 'download', 'settings-changed', 'data-changed', 'downloads-changed', 'ext-changed', 'ext-tab-cmd', 'fullscreen-changed', 'paste-go', 'open-split', 'show-qr', 'toast', 'media-changed', 'media-open', 'open-ext-url', 'tab-audio', 'update-state'];
 
 contextBridge.exposeInMainWorld('safar', {
   platform: process.platform,
@@ -89,6 +89,9 @@ contextBridge.exposeInMainWorld('safar', {
 
   clearData: (o) => inv('data:clear', o),
   getSession: () => inv('session:get'),
+  updateState: () => inv('update:state'),
+  updateCheck: () => inv('update:check'),
+  updateRestart: () => inv('update:restart'),
   saveSession: (u) => inv('session:save', u),
   allowHttp: (h) => inv('https:allow', h),
   newPrivateWindow: () => inv('win:private'),

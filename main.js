@@ -96,6 +96,8 @@ const DEFAULTS = {
   googleMode: 'chrome',
   fastStart: false,
   hardwareAcceleration: true,
+  autoUpdate: true,
+  restoreOnce: false,
   idmLite: false,
   defaultAsk: true,
   defaultRegExe: '',
@@ -872,6 +874,7 @@ handle('settings:set', (e, patch) => {
   writeJSON(FILES.settings, settings);
   if (patch && 'fastStart' in patch) applyFastStart();
   if (patch && 'idmLite' in patch) idmLiteApply(!!patch.idmLite).catch(() => {});
+  if (patch && 'autoUpdate' in patch) updSchedule(true);
   if (patch && ('spellcheck' in patch || 'spellLangs' in patch)) spellReset();
   for (const wc of webContents.getAllWebContents()) {
     if (wc.getType() === 'webview') {
@@ -1375,7 +1378,32 @@ const mediaCtl = mediaDl.create({
     if (p.state === 'completed' || p.state === 'failed') for (const w of BrowserWindow.getAllWindows()) w.webContents.send('download', { name: (rec && rec.name) || p.name || '', state: p.state });
   }
 });
-app.on('will-quit', () => { try { mediaCtl.cancelAll(); } catch { /* تجاهل */ } });
+app.on('will-quit', () => { try { mediaCtl.cancelAll(); } catch { /* تجاهل */ } applyUpdateOnExit(); });
+
+/* ───────────── التحديث التلقائي (GitHub Releases) ───────────── */
+const UPDATE_REPO = 'bsalem3/Safar-Browser';
+const UPDATE_ON = (process.platform === 'win32' && app.isPackaged) || !!process.env.SAFAR_UPDATE_API;
+const updater = require('./update').create({
+  net, app, repo: process.env.SAFAR_UPDATE_REPO || UPDATE_REPO, apiBase: process.env.SAFAR_UPDATE_API,
+  onState: (st) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && chromeIds.has(w.webContents.id)) w.webContents.send('update-state', updState(st)); }
+});
+const updState = (st) => ({ supported: UPDATE_ON, current: app.getVersion(), state: st.state, version: st.version, notes: st.notes, size: st.size, got: st.got, error: st.error, checked: st.checked });
+let updTimer = null;
+function updSchedule(first) {
+  clearTimeout(updTimer);
+  if (!UPDATE_ON || !settings.autoUpdate) return;
+  updTimer = setTimeout(() => { updater.check(true).finally(() => updSchedule(false)); }, first ? 25000 : 6 * 3600 * 1000);
+}
+function applyUpdateOnExit() {   // تحديث جاهز + إغلاق المتصفح = تثبيت صامت بلا إعادة فتح
+  if (UPDATE_ON && settings.autoUpdate && updater.state.state === 'ready') updater.launchInstaller(false);
+}
+handle('update:state', () => updState(updater.state));
+handle('update:check', async () => { if (!UPDATE_ON) return updState(updater.state); await updater.check(true); return updState(updater.state); });
+handle('update:restart', () => {
+  if (!updater.launchInstaller(true)) return false;
+  setTimeout(() => app.quit(), 200);
+  return true;
+});
 const httpOnly = (u) => { try { return /^https?:$/.test(new URL(u).protocol) ? u : ''; } catch { return ''; } };
 const mediaWc = (id) => { const n = Number(id); if (!Number.isInteger(n) || n <= 0) return null; const w = webContents.fromId(n); return w && !w.isDestroyed() ? w : null; };
 /* فحص الصفحة: عناصر الفيديو فيها، أيّها يعمل الآن، عنوانه ورابط صفحته (يعمل في عالم معزول فلا تتدخل الصفحة) */
@@ -1823,6 +1851,7 @@ if (!app.requestSingleInstanceLock()) {
     // النافذة أولًا، والإضافات تُحمَّل بالتوازي في الخلفية فلا تؤخر ظهور المتصفح
     if (!BACKGROUND) createWindow(false);
     setTimeout(() => { defRegister(false).catch(() => {}); }, 8000);   // تسجيل/تحديث سفر لدى ويندوز بهدوء (مرة لكل مسار)
+    if (!BACKGROUND) updSchedule(true);   // فحص التحديثات بعد التشغيل بقليل ثم كل 6 ساعات
     extLoading = (async () => {
       await Promise.all(extReg.filter((x) => x.enabled).map(extLoad));
       saveExt();
@@ -1833,6 +1862,7 @@ if (!app.requestSingleInstanceLock()) {
   // إغلاق آخر نافذة (زر X) يُنهي سفر تمامًا. «تسريع التشغيل» يعني فقط تشغيله مسبقًا مع ويندوز
   app.on('window-all-closed', async () => {
     setTimeout(() => app.exit(0), 6000);   // احتياط: لا يبقى أي شيء عالقًا في الخلفية
+    applyUpdateOnExit();
     if (settings.clearOnExit) { try { await Promise.race([clearAll(), new Promise((r) => setTimeout(r, 4000))]); } catch { /* تجاهل */ } }
     app.quit();
   });

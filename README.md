@@ -1,134 +1,132 @@
-# Safar Browser
+# سفر — Safar Browser
 
-**A private, modern web browser built on Chromium (Electron), with a bilingual Arabic / English interface.**
+متصفح خاص وحديث مبني على Chromium (Electron)، بواجهة عربية/إنجليزية وخط Cairo.
+لا حسابات، لا إحصاءات استخدام، ولا اتصال بأي خادم تابع للمتصفح.
 
-[العربية](README.ar.md) · License: MIT
+## التشغيل
+1. ثبّت Node.js (الإصدار LTS) من nodejs.org
+2. افتح الطرفية داخل هذا المجلد ثم:
 
-Safar has no accounts, no usage analytics, and never contacts any server owned by the browser itself.
-All data stays on your machine.
+    npm install
+    npm start
 
-## Features
+## بناء ملف EXE (على ويندوز): انقر مرتين على build.bat
 
-### Privacy (all configurable in Settings)
-- Local ad and tracker blocking with a per-page counter
-- Automatic HTTPS upgrade, with an option to continue over HTTP when necessary
-- Global Privacy Control and Do Not Track signals
-- Third-party cookie blocking and reduced `Referer` data
-- WebRTC IP leak protection
-- Site permissions (location, camera, notifications, ...) denied by default
-- Address-bar suggestions from local data only
-- Private windows (`Ctrl+Shift+N`): in-memory session, no history, no files on disk
-- Option to clear browsing data on exit
+    npm run dist
 
-### Browsing
-- Tabs: reopen closed tab, pin tabs (saved with the session), audio indicator with one-click mute, context menu
-- Chrome-style bookmarks: nested folders, bookmarks bar, drag and drop, import/export (HTML or JSON)
-- Built-in PDF viewer and support for local files (`file://` and Windows paths)
-- Full-screen mode (`F11`) and remembered window size, position and state
-- Downloads with pause, resume, cancel and resumable interrupted transfers
+يظهر في مجلد `dist/`: مثبّت (Setup) ونسخة محمولة (Portable).
+لوضع أيقونة خاصة: أنشئ `build/icon.ico` (256×256) قبل البناء.
 
-### Video and audio downloads
-- A download button appears when a page contains video (direct file, HLS/DASH stream, or a supported site)
-- Major platforms are handled by [yt-dlp](https://github.com/yt-dlp/yt-dlp), merging and conversion by [ffmpeg](https://ffmpeg.org/); both run only during a download in a separate process
-- DRM-protected content is not supported
+## أين تُخزَّن البيانات؟
+مجلد `%APPDATA%\Safar` على جهازك فقط:
+settings.json (الإعدادات) · bookmarks.json (المفضلة) · history.json (السجل)
+· passwords.bin (كلمات السر — مشفّرة بمفتاح حساب ويندوز عبر DPAPI).
 
-### Extensions
-- Loads Chrome extensions with a compatibility layer that adds the Chrome APIs Electron lacks
-  (`tabs`, `windows`, `storage`, `alarms`, `contextMenus`, `action`, `cookies`, `notifications`, `downloads`,
-  `bookmarks`, `history`, `webNavigation`, `webRequest` (observe), `declarativeNetRequest`, `nativeMessaging`, `tabCapture`, ...)
-- The layer talks to the browser through a local server on `127.0.0.1`, protected by a per-launch secret, extension ID checks and manifest permissions
-- Not supported: blocking `webRequest`, `sidePanel`, and some specialised APIs
-- Extensions are not auto-updated and do not run in private windows
+## الخصوصية (كلها قابلة للتحكم من الإعدادات)
+- حظر الإعلانات والمتتبّعات بقائمة محلية، مع عدّاد لكل صفحة
+- ترقية تلقائية إلى HTTPS مع خيار المتابعة عبر HTTP عند الضرورة
+- إشارتا Global Privacy Control وDo Not Track
+- حظر ملفات تعريف الارتباط الخارجية وتقليص بيانات المرجع (Referer)
+- حماية IP من WebRTC
+- أذونات المواقع (الموقع، الكاميرا، الإشعارات…) مغلقة افتراضيًا
+- اقتراحات شريط العنوان من بياناتك المحلية فقط
+- نوافذ التصفّح الخاص (Ctrl+Shift+N): جلسة في الذاكرة بلا سجل ولا ملفات
+- التبويبات: إعادة فتح المغلق (Ctrl+Shift+T)، تثبيت التبويب (يُحفظ مع الجلسة)، أيقونة صوت على التبويب مع كتم بنقرة، وقائمة زر أيمن (تكرار، إغلاق الأخرى/التالية…).
+- الملفات المحلية: فتح مسارات ويندوز (C:\…) وروابط file://، وعارض PDF مدمج. صفحات الملفات المحلية معزولة كما في Chrome (لا تقرأ ملفات أخرى).
+- التحديث التلقائي من GitHub Releases (bsalem3/Safar-Browser): فحص بعد التشغيل وكل 6 ساعات، تنزيل في الخلفية مع التحقق من بصمة SHA-256، وتثبيت صامت عند الإغلاق أو بزر «تحديث». للنشر: أنشئ Release بوسم مثل v1.1.0 وارفع إليه Safar-Setup-1.1.0.exe (المستودع يجب أن يكون عامًا).
+- خيار مسح البيانات عند الإغلاق
 
-### Passwords and backup
-- Passwords are encrypted with your Windows account key (DPAPI) and gated by Windows Hello or a master password (scrypt)
-- Auto-lock after 1 to 30 minutes
-- Local encrypted backups (`.safarbak`, AES-256-GCM, key derived with scrypt): choose what to include and restore selectively
+## سرعة التشغيل
+- أول تشغيل بعد إقلاع ويندوز أبطأ لأن النظام يقرأ ملفات المحرك (نحو 300 ميغابايت) من القرص البارد ويفحصها مضاد الفيروسات؛ التشغيلات التالية أسرع لأن الملفات صارت في ذاكرة النظام.
+- **تسريع التشغيل** (الإعدادات ← عام): يبدأ سفر في الخلفية مع ويندوز فيفتح فورًا أول مرة. إغلاق النافذة بزر X يُنهي سفر تمامًا، و«خروج من سفر» في قائمة ⋮.
+- **تسريع الرسوميات** (الإعدادات ← عام): كرت الشاشة يرسم الصفحات ويفك الفيديو؛ زرّا «فحص كرت الشاشة» يفتحان chrome://gpu وchrome://media-internals.
+- ما يخص البرنامج نفسه: النافذة تظهر أولًا والإضافات تُحمَّل بالتوازي في الخلفية، ولا يعاد تجهيز ملفات الإضافات عند كل إقلاع.
+- اختياري: استثناء مجلد سفر من فحص Windows Defender يحذف تأخير الفحص. من PowerShell كمسؤول:
+  `Add-MpPreference -ExclusionPath "C:\المسار\إلى\Safar"` (قرار أمني يخصك؛ لا تفعله إلا لبرنامج تثق به).
 
-### Spell checking
-- Fully local; Arabic, English, French, Spanish and German
-- Red underline, suggestions in the context menu, add to dictionary
+## النسخ الاحتياطي المحلي (الإعدادات ← النسخ الاحتياطي)
+- تختار ما تريد نسخه: الإعدادات، المفضلة، كلمات السر، السجل، الإضافات (مع ملفاتها وقواعد الحظر)، قائمة التنزيلات.
+- يُحفظ ملف `.safarbak` على جهازك فقط، مشفّر بـ AES-256-GCM بمفتاح مشتق (scrypt) من «كلمة مرور النسخة» التي تختارها. لا شيء يُرفع لأي مكان.
+- شرط الحماية: لا يمكن إنشاء نسخة أو استعادتها إلا بعد فتح الحماية (Windows Hello أو الكلمة الرئيسية)، والتحقق يتم في العملية الرئيسية.
+- الاستعادة: تختار الملف وتدخل كلمة المرور فتظهر محتوياته لتختار ما تستعيده، مع خيار «استبدال الحالي» بدل الدمج. إعدادات حماية كلمات السر لا تُستعاد من النسخ.
 
-## Getting started
+## المفضلة والقوائم
+- المفضلة بنمط Chrome: مجلدات متداخلة، و«إشارات مرجعية أخرى» في طرف الشريط، ونافذة النجمة (الاسم + المجلد + إزالة)، ومدير في الإعدادات بشجرة مجلدات وبحث.
+- اسحب عنصرًا وأفلته على مجلد (أو على «إشارات أخرى») لنقله إليه.
+- الاستيراد والتصدير بصيغة Chrome (HTML) أو JSON مع المجلدات.
+- اسحب أي موقع في شريط المفضلة وأفلته في مكانه الجديد لتغيير الترتيب (يُحفظ تلقائيًا).
+- زر أيمن على صورة: نسخ الصورة (تُلصق مباشرة في أي برنامج)، فتحها في تبويب جديد، حفظها، نسخ عنوانها.
+- زر أيمن على شريط العنوان: «لصق وانتقل إلى» الرابط الموجود في الحافظة، أو «لصق وابحث عن» النص.
 
-Requirements: [Node.js](https://nodejs.org) (LTS).
+## النافذة
+- F11: ملء الشاشة. يختفي الشريطان، ويظهران عند تمرير الفأرة على الحافة العليا (أو Ctrl+L). فيديو الصفحات بملء الشاشة يملأ النافذة كلها أيضًا.
+- يتذكر المتصفح حجم النافذة وموضعها وحالة التكبير والشاشة الكاملة (F11) ويفتح بها. الإحداثيات خارج الشاشات الحالية تُتجاهل.
 
-```bash
-git clone https://github.com/bsalem3/Safar-Browser.git
-cd Safar-Browser
-npm install
-npm start
-```
+## الإضافات
+- زر الأحجية بجانب زر القائمة يعرض كل الإضافات؛ الدبوس يثبّت الإضافة في الشريط أو يخفيها. الشارات والعناوين والأيقونات الديناميكية تظهر على الزر.
+- ترتيب الإضافات بالسحب في الشريط وفي القائمة؛ السحب من القائمة إلى الشريط يثبّتها.
+- IDM: إضافة IDM Integration Module تعمل (تُثبَّت من المتجر داخل سفر)، والمثبّت يسجّل سفر في قائمة متصفحات IDM. أو «وضع IDM الخفيف» (الإعدادات ← التنزيلات) يرسل التنزيلات إلى IDM عبر واجهته البرمجية مع الكوكيز بدل الإضافة.
+- تُحقن في كل إضافة طبقة توافق (`ext-polyfill.template.js`) تضيف واجهات Chrome التي ينقصها محرك Electron، وتتصل بالمتصفح
+  عبر خادم محلي على 127.0.0.1 محمي بسر يتغير كل تشغيل وبالتحقق من معرّف الإضافة وأذونات manifest (`ext-compat.js`).
+- المدعوم: tabs (مع التبويب النشط الحقيقي وأحداثه)، windows، storage، alarms، contextMenus، action/browserAction (شارة/عنوان/أيقونة/نقر)،
+  cookies، notifications، downloads، bookmarks، history، webNavigation، webRequest (مراقبة)، declarativeNetRequest (ثابتة وديناميكية وجلسة)،
+  nativeMessaging (للمضيفات المسجّلة لـ Chrome في ويندوز بشرط أن يسمح بها المضيف للإضافة).
+- tabCapture مدعوم لالتقاط صوت التبويب.
+- غير المدعوم: حظر الطلبات عبر webRequestBlocking، sidePanel، وبعض الواجهات المتخصصة. يظهر لكل إضافة ما تحتاجه منها.
+- الإضافات لا تُحدَّث تلقائيًا ولا تعمل في نوافذ التصفّح الخاص.
 
-## Building the Windows installer
+## كلمات السر
+- تُحمى بـ Windows Hello (بصمة/وجه/PIN/كلمة مرور الحساب) إن كان مُعدًّا، وإلا بكلمة مرور رئيسية (scrypt) تُنشأ عند أول فتح.
+- القفل تلقائي بعد 1 إلى 30 دقيقة أو عند إغلاق تبويب الإعدادات. خيار لطلب التحقق قبل التعبئة التلقائية.
+- البوابة في العملية الرئيسية: العرض والنسخ والتعديل والحذف تُرفض ما لم تكن مفتوحة. الملف نفسه مشفّر بمفتاح حساب ويندوز.
+- بعد إرسال نموذج دخول يظهر شريط يسأل: حفظ / ليس الآن / عدم الحفظ لهذا الموقع.
+- في صفحة فيها حقل كلمة سر ولديك حساب محفوظ يظهر زر المفتاح في شريط العنوان لتعبئة الحقول عند الضغط عليه فقط.
 
-On Windows, double-click `build.bat`, or run:
+## الاختصارات
+Ctrl+T تبويب · Ctrl+W إغلاق · Ctrl+Shift+T إعادة فتح · Ctrl+L العنوان · Ctrl+R/F5 تحديث · Ctrl+D مفضلة
+Ctrl+F بحث · Ctrl+Shift+B شريط المفضلة · Ctrl+Shift+N نافذة خاصة · Alt+←/→ تنقّل
+Ctrl+H السجل · Ctrl+, الإعدادات · Ctrl +/-/0 تكبير · F12 أدوات المطوّر
 
-```bash
-npm install
-npm run dist            # NSIS installer
-npm run dist:portable   # portable build
-```
+## هيكل الملفات
+main.js — العملية الرئيسية (الخصوصية، التخزين، التشفير)
+preload.js — جسر آمن ومحدود بين الواجهة والنظام
+src/ — الواجهة (index.html, styles.css, app.js, i18n.js, fonts/)
 
-Output goes to `dist/`. `npm run dist` also runs `node scripts/fetch-bin.js`, which downloads `yt-dlp.exe` and `ffmpeg.exe` into `bin/`.
+## البناء عبر GitHub (بدون بناء على جهازك)
+1. أنشئ مستودعًا جديدًا (Private أو Public) على github.com.
+2. من داخل مجلد المشروع:
 
-### Building with GitHub Actions
-The workflow in `.github/workflows/build.yml` builds the installer on `windows-latest`.
-Run it from the **Actions** tab, or push a version tag to publish the installer to Releases:
+    git init
+    git add .
+    git commit -m "Safar"
+    git branch -M main
+    git remote add origin https://github.com/USERNAME/safar.git
+    git push -u origin main
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+3. افتح تبويب Actions ← Build Windows ← Run workflow (يعطيك المثبّت كملف Artifact)،
+   أو أنشئ إصدارًا بوسم ليُرفع المثبّت تلقائيًا في Releases:
 
-### Custom installer
-The `inst/` folder contains the NSIS scripts for a custom installer. They contain absolute paths from the original build machine; edit them before building. See [`inst/README.md`](inst/README.md).
+    git tag v1.0.0
+    git push origin v1.0.0
 
-## Where is my data stored?
 
-In `%APPDATA%\Safar` on your machine only: `settings.json`, `bookmarks.json`, `history.json` and `passwords.bin` (encrypted).
+## توافق الإضافات
+- سجل أخطاء لكل إضافة: الإعدادات ← الإضافات ← زر (i).
+- يُحاكى runtime.onInstalled/onStartup، وتُدعم نافذة offscreen، وتُنسخ الواجهات إلى `browser` كما إلى `chrome`، ومفضلة بشجرة كاملة (مجلدات) للإضافات.
 
-## Keyboard shortcuts
 
-| Shortcut | Action |
-|---|---|
-| `Ctrl+T` / `Ctrl+W` | New / close tab |
-| `Ctrl+Shift+T` | Reopen closed tab |
-| `Ctrl+L` | Focus address bar |
-| `Ctrl+R` / `F5` | Reload |
-| `Ctrl+D` | Bookmark page |
-| `Ctrl+F` | Find in page |
-| `Ctrl+Shift+B` | Toggle bookmarks bar |
-| `Ctrl+Shift+N` | Private window |
-| `Alt+←` / `Alt+→` | Back / forward |
-| `Ctrl+H` | History |
-| `Ctrl+,` | Settings |
-| `Ctrl +` / `Ctrl -` / `Ctrl 0` | Zoom |
-| `F11` | Full screen |
-| `F12` | Developer tools |
+## المصحح الإملائي
+- تسطير أحمر متموّج تحت الكلمات الخاطئة في حقول الكتابة (textarea وinput والمحررات القابلة للتحرير)، واقتراحات بالزر الأيمن، و«إضافة إلى القاموس».
+- اللغات: العربية (قاموس Ayaspell، رخصة GPL، مع معالجة ال/و/ف/ب/ل والضمائر المتصلة)، والإنجليزية والفرنسية والإسبانية والألمانية (Hunspell عبر nspell).
+- محلي بالكامل ولا يُرسل أي نص إلى خادم. الإعدادات ← عام ← المصحح الإملائي.
 
-## Project structure
+## تنزيل الفيديو والصوت
 
-```
-main.js              Main process (privacy, storage, encryption)
-preload.js           Restricted bridge between the UI and the system
-webview-preload.js   Preload for web content
-ext.js, ext-compat.js, ext-polyfill.template.js   Extension support
-media.js             Video/audio downloads
-backup.js, pwlock.js, hello.js                    Backup, password lock, Windows Hello
-spell.js, dict/      Spell checker and dictionaries
-src/                 UI (index.html, styles.css, app.js, i18n.js, fonts/)
-scripts/             Build helpers
-inst/                Custom NSIS installer scripts
-```
+- يظهر زر تنزيل في شريط العنوان عندما تحتوي الصفحة على فيديو (ملف مباشر، بث HLS/DASH، أو صفحة من منصة معروفة)، وفي قائمة كليك يمين «تنزيل الفيديو أو الصوت…».
+- المنصات الكبرى (يوتيوب، فيسبوك، إنستغرام، تيك توك، X، فيميو…) عبر **yt-dlp**، والدمج والتحويل عبر **ffmpeg**؛ الأداتان تعملان فقط عند التنزيل وفي عملية منفصلة، فلا أثر لهما على التصفح أو الإقلاع.
+- يُحفظ الملف في مجلد التنزيلات. المحتوى المحمي بـ DRM (Netflix وغيرها) غير مدعوم.
+- الأدوات تُجلب إلى `bin/` عبر `npm run fetch-bin` (تلقائيًا ضمن `npm run dist`) وتُنسخ إلى `resources/bin`. زر «تحديث الأداة» في الإعدادات ← التنزيلات يجلب أحدث yt-dlp عند الطلب.
 
-## Third-party components
-
-- [Electron](https://www.electronjs.org/), [nspell](https://github.com/wooorm/nspell), [adm-zip](https://github.com/cthackers/adm-zip)
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/) (downloaded at build time)
-- [Cairo](https://fonts.google.com/specimen/Cairo) font (SIL OFL, see `src/fonts/LICENSE-Cairo-OFL.txt`)
-- Arabic dictionary based on Ayaspell (GPL); other languages via Hunspell dictionaries
-
-## License
-
-[MIT](LICENSE) for Safar's own code. Third-party components keep their own licenses.
+## التنزيلات
+- مؤشر في شريط الأدوات بحلقة تقدم أثناء التنزيل، وقائمة سريعة بآخر التنزيلات.
+- إيقاف مؤقت واستئناف وإلغاء للتنزيلات العادية وتنزيلات الفيديو، والانقطاع القابل للاستكمال يُستأنف بدل أن يفشل.

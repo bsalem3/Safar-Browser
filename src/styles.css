@@ -501,3 +501,17 @@ body.bmdragging #scrim { pointer-events: none; }
 .taud:hover { background: var(--hover); opacity: 1; }
 .taud.muted { color: var(--muted); }
 .mi[disabled] { opacity: .45; pointer-events: none; }
+/* قوائم زر أيمن (التبويبات والمفضلة): مضغوطة */
+#pop[data-kind='ctx'] { width: 250px; padding: 4px; border-radius: 12px; }
+#pop[data-kind='ctx'] .mi { gap: 10px; padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+#pop[data-kind='ctx'] .mi .ic { width: 16px; height: 16px; flex: none; }
+#pop[data-kind='ctx'] .mi span:not(.tick) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pop[data-kind='ctx'] .msep { margin: 3px 6px; }
+#pop[data-kind='ctx'] .mi em { font-size: 11px; }
+/* زر «تحديث» بجوار القائمة عند جاهزية إصدار جديد (كما في Chrome) */
+.updpill { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; margin-inline: 2px; border: 0; border-radius: 15px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.updpill[hidden] { display: none; }
+.updpill .ic { width: 15px; height: 15px; }
+.updpill:hover { filter: brightness(1.08); }
+.mi.updmi { color: var(--accent); font-weight: 600; }
+.mi.updmi .ic { color: var(--accent); }

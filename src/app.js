@@ -268,8 +268,7 @@
       + mi('tabCloseRight', 'x', t('tab_close_right'), '', i >= tabs.length - 1)
       + '<div class="msep"></div>'
       + mi('reopenTab', 'undo', t('tab_reopen'), '<em>Ctrl+Shift+T</em>', !closedTabs.length);
-    const x = e.clientX; const y = e.clientY;
-    openPop({ getBoundingClientRect: () => ({ bottom: y - 6, left: x, right: x + 240 }) }, html);
+    openCtx(e.clientX, e.clientY, html);
   }
 
   function closeTab(id) {
@@ -603,8 +602,7 @@
     const mi = (act, ic, label) => `<button class="mi" data-act="${act}" data-id="${id}" data-url="${esc(url || '')}">${icon(ic)}<span>${esc(label)}</span></button>`;
     const html = (url ? mi('openBm', 'globe', t('bm_open')) + mi('openBmTab', 'plus', t('bm_open_tab')) + mi('openBmSplit', 'expand', t('bm_open_split')) + '<div class="msep"></div>' : '')
       + (b ? mi('bmEdit', 'edit', t('edit')) + mi('bmDelete', 'trash', t('delete')) : '');
-    const x = e.clientX; const y = e.clientY;
-    openPop({ getBoundingClientRect: () => ({ bottom: y - 6, left: x, right: x + 220 }) }, html);
+    openCtx(e.clientX, e.clientY, html);
   }
 
   async function toggleBookmark() {
@@ -683,12 +681,27 @@
     if (document.documentElement.dir === 'rtl') { pop.style.left = Math.max(8, Math.round(r.left)) + 'px'; pop.style.right = 'auto'; }
     else { pop.style.right = Math.max(8, Math.round(innerWidth - r.right)) + 'px'; pop.style.left = 'auto'; }
   }
+  // قائمة زر أيمن عند موضع الفأرة: صغيرة، ولا تخرج من حدود النافذة
+  function openCtx(x, y, html) {
+    const pop = $('#pop');
+    $('#menu').hidden = true;
+    pop.innerHTML = html; pop.dataset.kind = 'ctx';
+    pop.style.left = '0px'; pop.style.right = 'auto'; pop.style.top = '0px';
+    pop.hidden = false; $('#scrim').hidden = false;
+    const w = pop.offsetWidth; const h = pop.offsetHeight;
+    const rtl = document.documentElement.dir === 'rtl';
+    let left = rtl ? x - w : x;
+    left = Math.max(6, Math.min(left, innerWidth - w - 6));
+    let top = y + 2; if (top + h > innerHeight - 6) top = Math.max(6, y - h - 2);
+    pop.style.left = Math.round(left) + 'px'; pop.style.top = Math.round(top) + 'px';
+  }
   function openMenu() {
     const tb = cur();
     const z = Math.round(((tb && tb.zoom) || (S.defaultZoom || 100) / 100) * 100);
     const mi = (act, ic, label, extra = '', arg = '') =>
       `<button class="mi" data-act="${act}" data-arg="${arg}">${icon(ic)}<span>${esc(label)}</span>${extra}</button>`;
     $('#menu').innerHTML = [
+      upd && upd.state === 'ready' ? `<button class="mi updmi" data-act="updRestart">${icon('download')}<span>${esc(t('upd_restart'))}</span><em>${esc(upd.version)}</em></button><div class="msep"></div>` : '',
       mi('newTab', 'plus', t('m_newtab'), '<em>Ctrl+T</em>'),
       mi('newPrivate', 'mask', t('m_private'), '<em>Ctrl+Shift+N</em>'),
       '<div class="msep"></div>',
@@ -1024,6 +1037,10 @@
         ['sc_nav', 'Alt+← / Alt+→'], ['sc_zoom', 'Ctrl + / Ctrl -'], ['sc_clear', 'Ctrl+Shift+Del']];
       return `<h3>${esc(t('app'))}</h3><p>${esc(t('about_p1'))}</p><p>${esc(t('about_p2'))}</p>
         <p class="note">${esc(t('version'))}: ${esc(v)}</p>
+        <h4>${esc(t('upd_title'))}</h4>
+        ${row(t('upd_auto'), t('upd_auto_d'), sw('autoUpdate'))}
+        ${row(t('upd_check'), '', `<span id="updAct">${updButton()}</span>`)}
+        <p class="note" id="updStatus">${esc(updText(upd))}</p>
         <h4>${esc(t('shortcuts'))}</h4><div class="kbd">${sc.map(([k, c]) => `<span>${esc(t(k))}</span><span>${esc(c)}</span>`).join('')}</div>`;
     }
   };
@@ -1391,12 +1408,48 @@
     toast(r && r.ok ? t('media_started') : t('media_err'));
   }
 
+  /* ───────────── التحديث التلقائي ───────────── */
+  let upd = null;
+  const updText = (u) => {
+    if (!u) return '';
+    if (!u.supported) return t('upd_unsupported');
+    const pct = u.size ? Math.min(100, Math.round((u.got / u.size) * 100)) + '%' : '';
+    switch (u.state) {
+      case 'checking': return t('upd_checking');
+      case 'latest': return t('upd_latest');
+      case 'downloading': return t('upd_dl', { v: u.version, p: pct });
+      case 'available': return t('upd_avail', { v: u.version });
+      case 'ready': return t('upd_ready', { v: u.version });
+      case 'installing': return t('upd_installing');
+      case 'error': return u.error === 'norelease' ? t('upd_err_norelease') : t('upd_err');
+      default: return '';
+    }
+  };
+  function setUpd(u) {
+    upd = u || null;
+    const b = $('#btnUpd');
+    const ready = !!(upd && upd.state === 'ready');
+    b.hidden = !ready;
+    if (ready) { b.innerHTML = `${icon('download')}<span>${esc(t('upd_pill'))}</span>`; b.title = t('upd_ready', { v: upd.version }); }
+    if (panelSection === 'about') {
+      const st = $('#updStatus'); if (st) st.textContent = updText(upd);
+      const act = $('#updAct'); if (act) act.innerHTML = updButton();
+    }
+  }
+  const updButton = () => (upd && upd.state === 'ready' ? `<button class="btn primary sm" data-act="updRestart">${esc(t('upd_restart'))}</button>`
+    : `<button class="btn sm" data-act="updCheck" ${!upd || !upd.supported || ['checking', 'downloading', 'installing'].includes(upd.state) ? 'disabled' : ''}>${esc(t('upd_check'))}</button>`);
+
   /* ───────────── الجلسة ───────────── */
   let sessTimer = null;
   function saveSessionSoon() {
     if (PRIVATE) return;
     clearTimeout(sessTimer);
-    sessTimer = setTimeout(() => api.saveSession(tabs.filter((x) => !x.isNew && x.url && !/^safar-source:/i.test(x.url)).map((x) => (x.pinned ? { url: x.url, pinned: true } : x.url))), 700);
+    sessTimer = setTimeout(saveSessionNow, 700);
+  }
+  function saveSessionNow() {
+    if (PRIVATE) return;
+    clearTimeout(sessTimer);
+    return api.saveSession(tabs.filter((x) => !x.isNew && x.url && !/^safar-source:/i.test(x.url)).map((x) => (x.pinned ? { url: x.url, pinned: true } : x.url)));
   }
 
   /* ───────────── الإجراءات ───────────── */
@@ -1409,6 +1462,8 @@
   };
 
   const ACTIONS = {
+    updCheck: async (el) => { el.disabled = true; setUpd({ ...(upd || {}), state: 'checking' }); setUpd(await api.updateCheck().catch(() => upd)); },
+    updRestart: async () => { closeMenu(); await saveSessionNow(); await api.setSettings({ restoreOnce: true }).catch(() => {}); if (!(await api.updateRestart().catch(() => false))) { api.setSettings({ restoreOnce: false }).catch(() => {}); toast(t('upd_err')); } },
     tabReload: (el) => { closeMenu(); const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (tb && tb.ready) tb.wv.reload(); },
     tabDup: (el) => { closeMenu(); const tb = tabs.find((x) => x.id === Number(el.dataset.id)); if (tb && tb.url) createTab(tb.url, { after: tb, pinned: tb.pinned }); },
     tabPin: (el) => { closeMenu(); togglePin(Number(el.dataset.id)); },
@@ -1535,7 +1590,7 @@
     setTheme: (el) => setSetting({ colorTheme: el.dataset.id }),
     accReset: () => setSetting({ accentColor: '' }),
     bmTree: (el, e) => { if (e) e.stopPropagation(); const id = el.dataset.id; if (bmTreeClosed.has(id)) bmTreeClosed.delete(id); else bmTreeClosed.add(id); refreshPanelBody(); },
-    bmRowMenu: (el, e) => { if (e) e.stopPropagation(); const r = el.getBoundingClientRect(); bmContext(el, { clientX: r.left, clientY: r.bottom + 6 }); },
+    bmRowMenu: (el, e) => { if (e) e.stopPropagation(); const r = el.getBoundingClientRect(); bmContext(el, { clientX: document.documentElement.dir === 'rtl' ? r.right : r.left, clientY: r.bottom }); },
     bmOrganize: (el) => {
       const mi = (act, ic, label) => `<button class="mi" data-act="${act}">${icon(ic)}<span>${esc(label)}</span></button>`;
       openPop(el, mi('bmAdd', 'plus', t('bm_add')) + mi('bmAddFolder', 'folder', t('bm_add_folder')) + '<div class="msep"></div>' + mi('bmImport', 'download', t('bm_import')) + mi('bmExport', 'download', t('bm_export')));
@@ -2049,6 +2104,9 @@
     $('#bmbar').addEventListener('contextmenu', (e) => { const b = e.target.closest('.bmi'); if (b && b.dataset.id) { e.preventDefault(); bmContext(b, e); } });
     $('#pop').addEventListener('contextmenu', (e) => { const b = e.target.closest('.mi[data-url]'); if (b && b.dataset.act === 'openBm') { e.preventDefault(); bmContext(b, e); } });
     api.on('settings-changed', (s) => { const prev = S.language; S = s; afterSettings(prev); });
+    api.on('update-state', setUpd);
+    api.updateState().then(setUpd).catch(() => {});
+    $('#btnUpd').onclick = () => ACTIONS.updRestart();
     api.on('data-changed', async (s) => {
       const prev = S.language; S = s;
       bookmarks = await api.getBookmarks();
@@ -2173,7 +2231,8 @@
     renderBmbar(); renderNtp();
     let restore = [];
     const ext = PRIVATE ? [] : await api.startUrls().catch(() => []);   // رابط فُتح من برنامج آخر
-    if (!PRIVATE && S.startup === 'restore') restore = await api.getSession();
+    if (!PRIVATE && (S.startup === 'restore' || S.restoreOnce)) restore = await api.getSession();   // restoreOnce: بعد إعادة التشغيل للتحديث
+    if (!PRIVATE && S.restoreOnce) { S.restoreOnce = false; api.setSettings({ restoreOnce: false }).catch(() => {}); }
     if (ext.length && !restore.length) { ext.forEach((u, i) => createTab(u, { activate: i === ext.length - 1 })); setTimeout(() => { ensureFavicons(); askFastStart(); askDefault(); }, 1500); return; }
     if (restore.length) {
       await api.extWhenReady();   // كي تعمل سكربتات الإضافات في الصفحات المستعادة
