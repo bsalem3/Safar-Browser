@@ -1906,6 +1906,8 @@ const MEDIA_SCAN = `(() => {
   const meta = (n) => { const m = document.querySelector('meta[property="' + n + '"],meta[name="' + n + '"]'); return (m && m.content) || ''; };
   const LINK = 'a[href*="/video/"],a[href*="/videos/"],a[href*="/reel/"],a[href*="/status/"],a[href*="/watch"],a[href*="/shorts/"],a[href*="/p/"],a[href*="/clip/"]';
   const DESC = '[data-e2e*="desc"],[data-e2e*="caption"],[data-testid="tweetText"],figcaption,[class*="caption" i],[class*="description" i],[class*="title" i],h1,h2,h3';
+  // مفتاح الفيديو من الرابط: نفس الفيديو بروابط مختلفة (‎&t= أو ‎&list=) يُعدّ رابطًا واحدًا
+  const vkey = (h) => { try { const u = new URL(h, location.href); return u.hostname.replace(/^www\\./, '') + u.pathname.replace(/\\/$/, '') + '?' + (u.searchParams.get('v') || ''); } catch { return ''; } };
   const out = [];
   for (const v of document.querySelectorAll('video')) {
     const r = v.getBoundingClientRect();
@@ -1914,9 +1916,13 @@ const MEDIA_SCAN = `(() => {
     let link = '', title = '', id = '', user = '', box = v;
     for (let el = v.parentElement, i = 0; el && el !== document.body && i < 40; el = el.parentElement, i++) {
       if (el.querySelectorAll('video').length > 1) break;          // وصلنا إلى حاوية تضم فيديوهات أخرى
+      // حاوية فيها روابط لأكثر من فيديو (مثل اقتراحات يوتيوب بجانب المشغّل): لم تعد تخص هذا الفيديو وحده
+      const ls = new Set(); let one = '';
+      for (const a of el.querySelectorAll(LINK)) { const k = vkey(a.href); if (k) { ls.add(k); one = one || a.href; } if (ls.size > 1) break; }
+      if (ls.size > 1) break;
       box = el;
       if (!id && el.id) { const m = el.id.match(/(\\d{15,22})/); if (m) id = m[1]; }
-      if (!link) { const a = el.querySelector(LINK); if (a && a.href) link = a.href; }
+      if (!link && one) link = one;
       if (!title) { for (const d of el.querySelectorAll(DESC)) { const t = txt(d); if (t.length > 2 && t.length < 600) { title = t.slice(0, 150); break; } } }
       if (!user) { const a = el.querySelector('a[href*="/@"]'); const m = a && a.getAttribute('href').match(/@([\\w.-]+)/); if (m) user = m[1]; }
     }

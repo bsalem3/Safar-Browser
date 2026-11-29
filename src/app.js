@@ -1477,9 +1477,11 @@
     const [L, S] = await Promise.all([api.mediaList(tb.wcId, tb.url), api.mediaScan(tb.wcId).catch(() => null)]);
     const vids = (S && S.videos) || [];
     const bySrc = new Map(vids.filter((v) => v.src).map((v) => [mkey(v.src), v]));
-    // الفيديو المعروض: الذي يعمل الآن، وإلا الأكثر ظهورًا في الشاشة
-    const top = [...vids].sort((x, y) => (y.playing - x.playing) || (y.vis - x.vis))[0];
+    // الفيديو المعروض: الظاهر على الشاشة أولًا (المواقع تشغّل الفيديو التالي مسبقًا خارج الشاشة)، ثم الذي يعمل، ثم الأكبر ظهورًا
+    const top = [...vids].sort((x, y) => ((y.vis > 0) - (x.vis > 0)) || (y.playing - x.playing) || (y.vis - x.vis))[0];
     const now = top && (top.playing || top.vis > 0) ? top : null;
+    // صفحات الفيديو الواحد (يوتيوب، إنستجرام، تيك توك…): رابط الصفحة هو الفيديو المعروض نفسه، فهو أدق من أي رابط داخل الصفحة
+    if (now && L.page && /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|vimeo\.com|dailymotion\.com)$/.test(hostname(L.page))) now.link = '';
     const cands = []; const seen = new Set();
     const add = (c) => { const k = (c.kind === 'page' ? 'page' : 'media') + '|' + mkey(c.url); if (seen.has(k)) return; seen.add(k); cands.push(c); };
     if (now) {
