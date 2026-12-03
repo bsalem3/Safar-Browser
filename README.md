@@ -1,11 +1,109 @@
 # سفر — Safar Browser
 
-A private, modern browser built on Chromium (Electron), with an Arabic/English interface and the Cairo font.
-No accounts, no usage statistics, and no connection to any server of its own.
+[العربية](README.ar.md)
 
-## Running
-1. Install Node.js (LTS version) from nodejs.org
-2. Open a terminal inside this folder, then:
+A private, modern Windows browser built on Chromium (Electron), with an Arabic/English interface and the Cairo font.
+No accounts, no usage statistics, and no connection to any server of its own. All your data stays on your device.
+
+## Download
+Get `Safar-Setup-<version>.exe` from the [Releases](https://github.com/bsalem3/Safar-Browser/releases) page and run it. Requires Windows 10 or later (64-bit). A portable build, `Safar-win-x64.zip`, is also available.
+
+## Features
+
+### 🔒 Privacy and protection
+- Ads and trackers blocked with a local list, a per-page counter, and a shield button to turn blocking off for a specific site.
+- Automatic upgrade to HTTPS, with an option to continue over HTTP when necessary.
+- Global Privacy Control and Do Not Track signals, third-party cookies blocked, and less Referer data.
+- IP protection from WebRTC leaks.
+- Fingerprinting protection (canvas, graphics card, audio, processor, memory, battery), which can be turned off for a single site.
+- Secure DNS (DoH): off by default. Cloudflare, Cloudflare Family, Quad9, or a custom provider.
+- Automatically reject cookie banners and block audio/video autoplay (both off by default, with a per-site exception).
+- Dangerous-site protection: phishing and malware lists (PhishTank, OpenPhish, URLhaus) are downloaded and checked on your device, with a warning page before the site opens.
+- Site permissions (location, camera, microphone, notifications) are off by default and managed per site from the lock icon, which also shows the connection status, cookie count, and clears site data.
+- Private browsing windows: an in-memory session with no history and no files.
+- Clear data on exit, with a list of sites that keep their data.
+- Clear browsing data with a time range (last hour, 24 hours, 7 days, 4 weeks, or all time).
+- HTTP authentication (Basic/Digest/NTLM): an in-browser sign-in dialog for sites that ask for a username and password before the page opens.
+- Built-in security: web pages are isolated and cannot reach settings or passwords, and Electron security fuses are set.
+
+### 🔑 Passwords
+- Protected by Windows Hello (fingerprint, face, or PIN) or a master password, and the file is encrypted with your Windows account key.
+- Automatic lock after 1 to 30 minutes, and an option to require verification before autofill.
+- Save bar after sign-in: Save / Not now / Never save for this site. Supports two-step sign-in and does not mistake verification codes for passwords.
+- The key button in the address bar fills the fields only when you click it.
+- Strong password generator (16 characters) on sign-up pages.
+
+### 🗂️ Tabs and windows
+- Drag tabs to reorder them, out of the strip into a new window, or into another window, and open multiple windows.
+- Tab groups with names and colors (9 colors) that collapse, drag, and are saved with the session.
+- Pin tabs, an audio icon with one-click mute, and a right-click menu (duplicate, close others, and more).
+- Reopen closed tabs or windows (Ctrl+Shift+T) and search across all tabs (Ctrl+Shift+A).
+- Suspend unused tabs to save memory, a hover card showing a tab's memory usage, and a Task Manager (Shift+Esc).
+- Battery saver, full screen (F11), Windows taskbar jump list ("New window" and "New private window"), and the browser remembers window size and position.
+
+### 📜 History and sessions
+- A history page grouped by day, with search, per-site filtering, multi-select delete, and continuous loading.
+- The "History" menu shows the last 10 sessions, and the previous session can be restored on startup.
+
+### ⭐ Bookmarks
+- Chrome-style: nested folders, a bookmarks bar, "Other bookmarks", and a manager with a folder tree and search.
+- Import and export in Chrome format (HTML) or JSON.
+- Site icons are fetched smartly and quietly in the background.
+
+### 🏠 New tab page
+- Shortcuts (from bookmarks or most visited), clock and date, weather by city, and a counter of what Safar has blocked, all customizable.
+
+### 🎨 Appearance
+- Arabic and English interface with the Cairo font, themes, light/dark/system mode, and a custom accent color.
+- Dark mode for sites, with a per-site exception.
+
+### 📖 Reading, translation, and writing
+- Reader mode (Alt+R) in the Cairo font, with control over size, width, and background.
+- Page translation via Google Translate only when you ask (about 30 languages).
+- A fully local spell checker for Arabic, English, French, Spanish, and German, with a personal dictionary.
+
+### 📥 Downloads
+- Progress indicator, quick list, a full downloads page, pause, resume, cancel, and resume after interruption.
+- A download never overwrites an existing file ("report (1).pdf", as in Chrome).
+- Video and audio download from YouTube, Facebook, Instagram, TikTok, X, and more (HLS and DASH, quality choice, MP3). DRM-protected content is not supported.
+
+### 🛠️ Built-in tools
+- Screenshot (visible area or full page), picture-in-picture, QR code for the page, print, developer tools (F12), and a PDF viewer.
+- Right-click on an image: copy, open, save, copy address.
+
+### 🧩 Extensions
+- Install Chrome extensions from the store, with a compatibility layer that adds most Chrome APIs that Electron does not provide (tabs, windows, storage, cookies, downloads, declarativeNetRequest, nativeMessaging, fontSettings, and more).
+- The IDM Integration Module extension works, and Safar is registered in IDM's browser list.
+- Not supported: blocking requests via webRequestBlocking, sidePanel, and some specialized APIs. Extensions are not updated automatically and do not run in private windows.
+- An error log per extension: Settings → Extensions → the (i) button.
+
+### 🧹 Cleanup
+- Scan browser leftovers (old update files, leftovers of removed extensions, cancelled downloads, temp files, crash reports) and delete them in one click.
+- Delete old history automatically, limit the cache size, and delete cookies of abandoned sites.
+
+### 💾 Transfer and backup
+- Import from Chrome, Edge, Brave, Vivaldi, and Opera (bookmarks, history, passwords), and import passwords from CSV.
+- Local encrypted backup (AES-256-GCM, with a key derived by scrypt from a password you choose), saved as a `.safarbak` file that stays on your device. Choose what to back up and what to restore, by merging or replacing. A backup can only be created or restored after unlocking password protection.
+
+### 🔄 Updates
+- Automatic updates from GitHub Releases: a check after launch and every 6 hours, background download with SHA-256 verification, and install on exit or with the "Update" button.
+- Quick update (`Safar-app-<ver>-e<electron>.asar`) when the Electron engine has not changed; otherwise the full installer is used.
+
+## Optional external services
+Safar itself does not connect to servers of its own, but some features contact public services when you use them: GitHub (updates and dangerous-site lists), Open-Meteo (weather on the new tab page), Google Translate (when you request a translation), and the DNS provider you choose if you enable DoH.
+
+## Shortcuts
+Ctrl+T tab · Ctrl+W close · Ctrl+Shift+T reopen · Ctrl+L address bar · Ctrl+R/F5 reload · Ctrl+D bookmark
+Ctrl+F find · Ctrl+Shift+B bookmarks bar · Ctrl+Shift+N private window · Ctrl+Shift+A search tabs
+Alt+←/→ navigate · Alt+R reader mode · Alt+P picture-in-picture · Ctrl+Shift+S screenshot
+Ctrl+H history · Ctrl+, settings · Ctrl +/-/0 zoom · F11 full screen · F12 developer tools · Shift+Esc Task Manager
+
+## Where is data stored?
+The `%APPDATA%\Safar` folder on your device only (settings, bookmarks, history, and passwords in `passwords.bin`, encrypted with your Windows account key via DPAPI).
+
+## Run from source
+1. Install Node.js (LTS).
+2. From inside the folder:
 
        npm install
        npm start
@@ -16,136 +114,21 @@ No accounts, no usage statistics, and no connection to any server of its own.
     MAKENSIS=/path/to/makensis npm run dist:win
 
 Works on Linux/WSL/Git Bash and produces, in `dist/installer/`: `Safar-Setup-<ver>.exe`, `Safar-app-<ver>-e<electron>.asar`, and `Safar-win-x64.zip`.
-This is the same method used to build the published releases (NSIS scripts in `installer/`, Electron security fuses in `scripts/fuses.mjs`).
+(NSIS scripts are in `installer/`, Electron security fuses in `scripts/fuses.mjs`.)
 
-## Quick build with electron-builder (on Windows): double-click build.bat
+Quick build on Windows with electron-builder: `npm run dist` (or double-click `build.bat`).
 
-    npm run dist
+## Publishing via GitHub
+Pushing a tag builds the release and uploads it to Releases automatically (via `.github/workflows/build.yml`):
 
-The `dist/` folder will contain an installer (Setup) and a portable version.
-To use a custom icon: create `build/icon.ico` (256×256) before building.
+    git tag v1.3.8
+    git push origin v1.3.8
 
-## Where is data stored?
-The `%APPDATA%\Safar` folder on your device only:
-settings.json (settings) · bookmarks.json (bookmarks) · history.json (history)
-· passwords.bin (passwords — encrypted with your Windows account key via DPAPI).
-
-## Privacy (all controllable from Settings)
-- Ads and trackers blocked with a local list, with a counter per page
-- Automatic upgrade to HTTPS, with an option to continue over HTTP when necessary
-- Global Privacy Control and Do Not Track signals
-- Third-party cookies blocked and Referer data reduced
-- IP protection from WebRTC leaks
-- Site permissions (location, camera, notifications…) off by default
-- Address bar suggestions come from your local data only
-- Private browsing windows (Ctrl+Shift+N): an in-memory session with no history and no files
-- Tabs: reopen closed (Ctrl+Shift+T), pin a tab (saved with the session), audio icon on the tab with one-click mute, and a right-click menu (duplicate, close others/next…).
-- Local files: opening Windows paths (C:\…) and file:// links, and a built-in PDF viewer. Local file pages are isolated as in Chrome (they cannot read other files).
-- Drag tabs to reorder them, and a hover card on a tab showing memory usage.
-- Protection from dangerous sites: phishing and malware lists (PhishTank, OpenPhish, and URLhaus via malware-filter) are downloaded and checked locally, with a warning page and an option to proceed.
-- Memory saving: suspends unused tabs (15 minutes to 2 hours) while restoring navigation history and scroll position, and restored tabs load only when opened. Task Manager with Shift+Esc.
-- Shield menu: the number of items blocked on the page, with a switch to turn off tracker blocking for a specific site.
-- Site information from the lock icon: connection status, per-site permissions (location, camera, microphone, notifications, sound), cookie count, and clearing site data. When a permission is requested, an "Allow / Block" bar appears, and the default for each permission ("Ask" or "Always block") is set in the privacy settings.
-- Reader mode (Alt+R): the article alone in the Cairo font, with font size, width, and background (light/sepia/dark), using the Readability library locally.
-- Tab groups: name and color (9 colors), collapse and expand, move a tab by dragging or from the menu, drag an entire group, and they are saved with the session.
-- Page translation via Google Translate on explicit request (an icon in the address bar or the right-click menu), with "Show original" and "Always translate this site", and translation of content that appears later.
-- "History" in the main menu opens a side list of recently closed tabs and windows (saved across restarts) and restores the previous session; Ctrl+Shift+T reopens the last tab or window.
-- Translation language from Settings (about 30 languages), and "from / to" in the translation window for each page.
-- Import from Chrome, Edge, Brave, Vivaldi, and Opera (bookmarks, history, passwords), and import passwords from a CSV file.
-- Automatic updates from GitHub Releases (bsalem3/Safar-Browser): a check after launch and every 6 hours, background download with SHA-256 verification, and silent install on exit or with the "Update" button. To publish: create a Release with a tag like v1.1.0 and upload Safar-Setup-1.1.0.exe to it (the repository must be public).
-- Option to clear data on exit
-
-## Startup speed
-- The first launch after Windows boots is slower because the system reads the engine files (about 300 MB) from a cold disk and the antivirus scans them; later launches are faster because the files are now in system memory.
-- **Faster startup** (Settings → General): Safar starts in the background with Windows so it opens instantly the first time. Closing the window with the X button quits Safar completely, and "Exit Safar" is in the ⋮ menu.
-- **Graphics acceleration** (Settings → General): the graphics card draws pages and decodes video; the two "Check graphics card" buttons open chrome://gpu and chrome://media-internals.
-- On the application's side: the window appears first and extensions load in parallel in the background, and extension files are not re-prepared on every launch.
-- Optional: excluding the Safar folder from Windows Defender scanning removes the scan delay. From PowerShell as administrator:
-  `Add-MpPreference -ExclusionPath "C:\path\to\Safar"` (a security decision that is yours; only do it for a program you trust).
-
-## Local backup (Settings → Backup)
-- You choose what to back up: settings, bookmarks, passwords, history, extensions (with their files and blocking rules), and the downloads list.
-- A `.safarbak` file is saved on your device only, encrypted with AES-256-GCM using a key derived (scrypt) from the "backup password" you choose. Nothing is uploaded anywhere.
-- Protection requirement: a backup can only be created or restored after unlocking protection (Windows Hello or the master password), and verification is done in the main process.
-- Restore: you choose the file and enter the password, its contents appear, and you pick what to restore, with a "replace current" option instead of merging. Password protection settings are not restored from backups.
-
-## Bookmarks and menus
-- Chrome-style bookmarks: nested folders, "Other bookmarks" at the end of the bar, the star dialog (name + folder + remove), and a manager in Settings with a folder tree and search.
-- Drag an item and drop it on a folder (or on "Other bookmarks") to move it there.
-- Import and export in Chrome format (HTML) or JSON, with folders.
-- Drag any site in the bookmarks bar and drop it in its new place to change the order (saved automatically).
-- Right-click on an image: copy the image (pastes directly into any program), open it in a new tab, save it, copy its address.
-- Right-click on the address bar: "Paste and go to" the link in the clipboard, or "Paste and search for" the text.
-
-## Window
-- F11: full screen. Both bars hide and reappear when you move the mouse to the top edge (or Ctrl+L). Page videos in full screen also fill the whole window.
-- The browser remembers the window size, position, maximized state, and full-screen state (F11) and opens with them. Coordinates outside the current screens are ignored.
-
-## Extensions
-- The puzzle button next to the menu button shows all extensions; the pin pins an extension to the bar or hides it. Badges, titles, and dynamic icons appear on the button.
-- Reorder extensions by dragging in the bar and in the menu; dragging from the menu to the bar pins them.
-- IDM: the IDM Integration Module extension works (install it from the store inside Safar), and the installer registers Safar in IDM's browser list. Or "IDM light mode" (Settings → Downloads) sends downloads to IDM through its API with cookies instead of the extension.
-- A compatibility layer (`ext-polyfill.template.js`) is injected into every extension, adding Chrome APIs that the Electron engine lacks, and connecting to the browser
-  through a local server on 127.0.0.1 protected by a secret that changes every launch and by verifying the extension ID and manifest permissions (`ext-compat.js`).
-- Supported: tabs (with the real active tab and its events), windows, storage, alarms, contextMenus, action/browserAction (badge/title/icon/click),
-  cookies, notifications, downloads, bookmarks, history, webNavigation, webRequest (observation), declarativeNetRequest (static, dynamic, and session),
-  nativeMessaging (for hosts registered for Chrome on Windows, provided the host allows the extension).
-- tabCapture is supported for capturing tab audio.
-- Not supported: blocking requests via webRequestBlocking, sidePanel, and some specialized APIs. Each extension shows which of these it needs.
-- Extensions are not updated automatically and do not run in private browsing windows.
-
-## Passwords
-- Protected by Windows Hello (fingerprint/face/PIN/account password) if set up, otherwise by a master password (scrypt) created on first open.
-- Locks automatically after 1 to 30 minutes or when the settings tab is closed. An option to require verification before autofill.
-- The gate is in the main process: viewing, copying, editing, and deleting are refused unless it is unlocked. The file itself is encrypted with your Windows account key.
-- After a sign-in form is submitted, a bar asks: Save / Not now / Never save for this site.
-- On a page with a password field where you have a saved account, a key button appears in the address bar to fill the fields only when you click it.
-
-## Shortcuts
-Ctrl+T tab · Ctrl+W close · Ctrl+Shift+T reopen · Ctrl+L address bar · Ctrl+R/F5 reload · Ctrl+D bookmark
-Ctrl+F find · Ctrl+Shift+B bookmarks bar · Ctrl+Shift+N private window · Alt+←/→ navigate
-Ctrl+H history · Ctrl+, settings · Ctrl +/-/0 zoom · F12 developer tools
+The repository must be public, and the installer must be named exactly `Safar-Setup-X.Y.Z.exe` for automatic updates to work.
 
 ## File structure
-main.js — the main process (privacy, storage, encryption)
-preload.js — a safe, limited bridge between the interface and the system
-src/ — the interface (index.html, styles.css, app.js, i18n.js, fonts/)
-
-## Building via GitHub (no build on your machine)
-1. Create a new repository (Private or Public) on github.com.
-2. From inside the project folder:
-
-       git init
-       git add .
-       git commit -m "Safar"
-       git branch -M main
-       git remote add origin https://github.com/USERNAME/safar.git
-       git push -u origin main
-
-3. Open the Actions tab → Build Windows → Run workflow (gives you the installer as an Artifact),
-   or create a tagged release so the installer is uploaded automatically to Releases:
-
-       git tag v1.0.0
-       git push origin v1.0.0
-
-
-## Extension compatibility
-- An error log for each extension: Settings → Extensions → the (i) button.
-- runtime.onInstalled/onStartup are simulated, the offscreen document is supported, APIs are copied to `browser` as well as `chrome`, and bookmarks with a full tree (folders) are provided to extensions.
-
-
-## Spell checker
-- A red wavy underline under misspelled words in typing fields (textarea, input, and editable editors), suggestions on right-click, and "Add to dictionary".
-- Languages: Arabic (Ayaspell dictionary, GPL license, handling the prefixes ال/و/ف/ب/ل and attached pronouns), and English, French, Spanish, and German (Hunspell via nspell).
-- Fully local, and no text is sent to any server. Settings → General → Spell checker.
-
-## Video and audio download
-
-- A download button appears in the address bar when the page contains a video (a direct file, an HLS/DASH stream, or a page from a known platform), and in the right-click menu as "Download video or audio…".
-- Major platforms (YouTube, Facebook, Instagram, TikTok, X, Vimeo…) use **yt-dlp**, and merging and conversion use **ffmpeg**; both tools run only during a download and in a separate process, so they have no effect on browsing or startup.
-- The file is saved to the downloads folder. DRM-protected content (Netflix and others) is not supported.
-- The tools are fetched into `bin/` via `npm run fetch-bin` (automatically as part of `npm run dist`) and copied to `resources/bin`. The "Update tool" button in Settings → Downloads fetches the latest yt-dlp on request.
-
-## Downloads
-- An indicator in the toolbar with a progress ring during download, and a quick list of recent downloads.
-- Pause, resume, and cancel for regular and video downloads, and an interruption that can be resumed is resumed instead of failing.
+- `main.js` — the main process (privacy, storage, encryption)
+- `preload.js` — a safe, limited bridge between the interface and the system
+- `ext.js`, `ext-compat.js` — extensions and the compatibility layer
+- `installer/` — installer and update scripts
+- `src/` — the interface (index.html, styles.css, app.js, i18n.js, fonts/)
