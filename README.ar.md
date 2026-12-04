@@ -100,35 +100,3 @@ Ctrl+H السجل · Ctrl+, الإعدادات · Ctrl +/-/0 تكبير · F11 �
 
 ## أين تُخزَّن البيانات؟
 مجلد `%APPDATA%\Safar` على جهازك فقط (الإعدادات والمفضلة والسجل، وكلمات السر في `passwords.bin` مشفّرة بمفتاح حساب ويندوز عبر DPAPI).
-
-## التشغيل من المصدر
-1. ثبّت Node.js (LTS).
-2. من داخل المجلد:
-
-       npm install
-       npm start
-
-## بناء الإصدار الرسمي (المثبّت + التحديث السريع + المحمولة)
-
-    npm ci && npm run fetch-bin
-    MAKENSIS=/path/to/makensis npm run dist:win
-
-يعمل على لينكس/WSL/Git Bash ويُخرج في `dist/installer/`: `Safar-Setup-<ver>.exe` و`Safar-app-<ver>-e<electron>.asar` و`Safar-win-x64.zip`.
-(سكربتات NSIS في `installer/`، ومفاتيح أمان Electron في `scripts/fuses.mjs`.)
-
-بناء سريع على ويندوز بـ electron-builder: `npm run dist` (أو انقر مرتين على `build.bat`).
-
-## النشر عبر GitHub
-الدفع بوسم يبني الإصدار ويرفعه تلقائيًا إلى Releases (عبر `.github/workflows/build.yml`):
-
-    git tag v1.3.8
-    git push origin v1.3.8
-
-يجب أن يكون المستودع عامًا وأن يحمل المثبّت الاسم `Safar-Setup-X.Y.Z.exe` تمامًا ليعمل التحديث التلقائي.
-
-## هيكل الملفات
-- `main.js` — العملية الرئيسية (الخصوصية، التخزين، التشفير)
-- `preload.js` — جسر آمن ومحدود بين الواجهة والنظام
-- `ext.js`, `ext-compat.js` — الإضافات وطبقة التوافق
-- `installer/` — سكربتات المثبّت والتحديث
-- `src/` — الواجهة (index.html, styles.css, app.js, i18n.js, fonts/)
