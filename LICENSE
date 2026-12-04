@@ -1,0 +1,45 @@
+Copyright (c) 2026 BSalem. All rights reserved.
+
+Safar Browser ("the Software"), including its source code, compiled files,
+user interface, graphics, icons and documentation, is proprietary and
+confidential property of BSalem.
+
+You may download, install and use the official, unmodified builds of the
+Software published by BSalem for personal or internal use, free of charge.
+
+Without prior written permission from BSalem, you may NOT:
+  - copy, reproduce or redistribute the Software or any part of it;
+  - modify, adapt, translate or create derivative works based on it;
+  - decompile, unpack (including extracting app.asar), disassemble or
+    otherwise reverse engineer it, except where applicable law expressly
+    permits this despite this limitation;
+  - reuse its source code, user interface, design, name or logo in any
+    other product, including other web browsers;
+  - sell, rent, lease, sublicense or otherwise commercially exploit it.
+
+Third-party components bundled with the Software (such as Electron,
+Chromium, Node.js, Mozilla Readability, nspell, adm-zip, yt-dlp and FFmpeg)
+remain under their own licenses, which are not affected by this notice.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL BSALEM BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+-------------------------------------------------------------------------------
+
+حقوق النشر © 2026 BSalem. جميع الحقوق محفوظة.
+
+متصفح سفر، بما فيه الكود المصدري والملفات المبنية والواجهة والرسوميات
+والأيقونات والوثائق، ملكية خاصة لـ BSalem.
+
+يُسمح بتنزيل النسخ الرسمية غير المعدّلة التي ينشرها BSalem وتثبيتها
+واستعمالها مجانًا للاستعمال الشخصي.
+
+ويُمنع دون إذن كتابي مسبق من BSalem: نسخ البرنامج أو أي جزء منه أو إعادة
+توزيعه، أو تعديله أو بناء أعمال مشتقة منه، أو فكّه أو استخراج ملف app.asar
+أو الهندسة العكسية له، أو إعادة استعمال كوده أو واجهته أو تصميمه أو اسمه أو
+شعاره في أي منتج آخر (ومنه المتصفحات الأخرى)، أو بيعه أو تأجيره أو استغلاله
+تجاريًا.
+
+المكوّنات الخارجية المرفقة (Electron وChromium وNode.js وMozilla Readability
+وnspell وadm-zip وyt-dlp وFFmpeg وغيرها) تبقى خاضعة لتراخيصها الخاصة.
