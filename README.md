@@ -100,35 +100,3 @@ Ctrl+H history · Ctrl+, settings · Ctrl +/-/0 zoom · F11 full screen · F12 d
 
 ## Where is data stored?
 The `%APPDATA%\Safar` folder on your device only (settings, bookmarks, history, and passwords in `passwords.bin`, encrypted with your Windows account key via DPAPI).
-
-## Run from source
-1. Install Node.js (LTS).
-2. From inside the folder:
-
-       npm install
-       npm start
-
-## Official build (installer + quick update + portable)
-
-    npm ci && npm run fetch-bin
-    MAKENSIS=/path/to/makensis npm run dist:win
-
-Works on Linux/WSL/Git Bash and produces, in `dist/installer/`: `Safar-Setup-<ver>.exe`, `Safar-app-<ver>-e<electron>.asar`, and `Safar-win-x64.zip`.
-(NSIS scripts are in `installer/`, Electron security fuses in `scripts/fuses.mjs`.)
-
-Quick build on Windows with electron-builder: `npm run dist` (or double-click `build.bat`).
-
-## Publishing via GitHub
-Pushing a tag builds the release and uploads it to Releases automatically (via `.github/workflows/build.yml`):
-
-    git tag v1.3.8
-    git push origin v1.3.8
-
-The repository must be public, and the installer must be named exactly `Safar-Setup-X.Y.Z.exe` for automatic updates to work.
-
-## File structure
-- `main.js` — the main process (privacy, storage, encryption)
-- `preload.js` — a safe, limited bridge between the interface and the system
-- `ext.js`, `ext-compat.js` — extensions and the compatibility layer
-- `installer/` — installer and update scripts
-- `src/` — the interface (index.html, styles.css, app.js, i18n.js, fonts/)
