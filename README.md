@@ -21,18 +21,20 @@
 - Automatic updates from GitHub: checks every 6 hours, downloads in the background with SHA-256 verification, and installs on exit.
 
 ## 🔒 Privacy and security
-- Ads and trackers blocked with a local list, with a counter on the shield button and a switch to turn blocking off for a specific site.
+- Full ad blocking, on by default: the Ghostery engine with the EasyList, EasyPrivacy, uBlock Origin and Peter Lowe lists (about 157,000 rules). It blocks by full request path, hides empty ad spaces, and keeps pages from breaking. The engine ships with the installer, updates itself daily, runs entirely on your device, and can be turned off for a specific site from the shield button (with a counter of what was blocked).
+- Tracking parameters (utm_*, fbclid, gclid and more) are removed from links before the page opens.
 - Automatic upgrade to HTTPS.
 - Sends the GPC and Do Not Track signals.
 - Third-party cookies blocked and Referer data reduced.
 - IP protection from WebRTC leaks.
 - Fingerprinting protection.
+- Passkeys: sign in with Windows Hello, and see and delete the passkeys saved on your device.
 - Secure DNS (DoH).
 - Dangerous-site protection: phishing and malware lists checked locally, with a warning page.
 - Site permissions off by default, an "Allow / Block" bar on request, and a site information window from the lock icon.
 - Private browsing windows with an in-memory session only.
 - Clear data on exit, with a list of excluded sites where you stay signed in.
-- No background connections to Google servers:
+- No background connections to Google servers, apart from two things you control: the daily update check for extensions you installed from the Chrome Web Store, and sync if you turn it on.
   - We disabled the Google components check on every launch.
   - We disabled the spell-check dictionary download from Google servers.
 
@@ -43,6 +45,7 @@
 - Strong password generator.
 - Copying never appears in the Windows clipboard history (Win+V), and the clipboard is cleared automatically.
 - Import from Chrome, Edge, Brave, Vivaldi, and Opera, and from a CSV file.
+- Password checkup: finds passwords leaked in known breaches (Have I Been Pwned), weak ones, and ones reused across sites. Your passwords are never sent: only the first 5 characters of a fingerprint, and the comparison happens on your device.
 
 ## 🗂️ Tabs
 - Reopen closed tabs, pin tabs, an audio icon with mute, and a full right-click menu.
@@ -50,7 +53,8 @@
 - Tab groups: a name and 9 colors, collapse, and dragging an entire group.
 - Vertical tabs (optional) with a resizable side panel, and the page title in the address bar.
 - Tab search (Ctrl+Shift+A) with a collapsible "Recently closed" section.
-- Suspend unused tabs to save memory, and a Task Manager (Shift+Esc).
+- Sleeping tabs: a background tab you haven't opened for 5 minutes is frozen so it uses no processor time, and wakes instantly without reloading. Playing, pinned and permitted tabs are never frozen.
+- Memory saver suspends unused tabs, and a Task Manager (Shift+Esc) that also lists frames and background workers by name.
 - A bar when a page hangs, with a button to end it.
 - Automatic picture-in-picture when you leave a tab with a playing video, which can be turned off in Settings.
 
@@ -85,17 +89,24 @@
 ## 📥 Downloads
 - A progress-ring indicator and a quick list of recent downloads.
 - Pause, resume, cancel, and resume of interrupted downloads.
+- Protection: downloaded files are marked "from the internet" so Windows SmartScreen checks them, and programs and archives are scanned by Microsoft Defender and deleted if a threat is found.
+- A warning before downloading a program or archive over an unencrypted HTTP connection.
+- A link that opens in a new tab and turns out to be a download closes its empty tab automatically, like Chrome.
 - IDM integration: through its extension, or "IDM light mode".
 
 ## 🧩 Extensions
 - Install Chrome extensions from the store, with a puzzle button, pinning extensions to the bar, and reordering by dragging.
-- A compatibility layer that adds missing Chrome APIs, with an error log for each extension.
+- A compatibility layer that adds missing Chrome APIs (including side panel, tab groups, reading list, shortcuts and sign-in flows), with an error log for each extension.
+- Every extension file is signature-checked (CRX3) and rejected if it doesn't match its ID.
+- Daily update check for store extensions: Safar shows "update available" and installs nothing without your approval, and shows any new permissions first.
 
 ## ✍️ Writing
 - A fully local spell checker: Arabic (handling "ال" and attached pronouns), plus English, French, Spanish, and German.
 
 ## 🎨 Interface and window
 - Light and dark themes, and pop-up dialogs with a semi-transparent, blurred background.
+- Settings in titled cards like Chrome, a dedicated Performance section, and search across all settings.
+- A start page with a built-in "Moonlit night" background or your own picture (kept only on your device), adjustable dimming and optional blur, plus shortcuts, clock, weather and a counter of what Safar blocked.
 - Default page zoom, find in page, print, a built-in PDF viewer, and opening local files.
 - Full screen (F11), and the window size and position are remembered.
 
@@ -109,11 +120,28 @@
 | CPU at idle | about 0.3% |
 | Memory per tab | about 23 MB |
 
+## 🔄 Encrypted sync (off by default)
+- Syncs bookmarks, the reading list, passwords and settings between your devices through your own Google Drive, in a hidden folder only Safar can see.
+- Everything is encrypted on your device with a key made from a 12-word code that only you know: not Google, and not us.
+- While sync is off, Safar never connects to Google. Turning it off revokes Safar's access, and can delete the synced data.
+
+## ♿ Accessibility
+- Every icon button has a name for screen readers (NVDA, Narrator), tabs and the address bar are announced properly, and arrow keys move between tabs and menu items.
+- Clear focus ring, high-contrast mode support, and respect for the "reduce motion" setting.
+
 ## 💾 Data
 - Manual local encrypted backup (AES-256) with a password you choose, available only after unlocking protection.
 
 ## Optional external services
-Safar does not connect to any server of its own, but some features contact public services only when you use them: GitHub (updates and dangerous-site lists), Google Translate (when you request a translation), the DNS provider you choose if you enable DoH, and the Widevine component from Google (only after you agree).
+Safar does not connect to any server of its own, and sends no statistics. Some features contact public services only when you use them:
+- **GitHub:** app updates, the ad-block lists (daily) and the dangerous-site lists.
+- **Chrome Web Store:** installing extensions, and a daily update check for the ones you installed.
+- **Google Drive:** only if you turn on sync (everything is encrypted before it leaves your device).
+- **Have I Been Pwned:** only when you run the password checkup, and only a partial fingerprint is sent.
+- **Google Translate:** only when you ask for a page translation.
+- **Open-Meteo:** only if you turn on weather on the start page (city name and coordinates only).
+- **The DNS provider you choose,** if you enable secure DNS.
+- **Google (Widevine component):** only after you agree.
 
 ## Installation
 1. Download `Safar-Setup-x.y.z.exe` from the [releases page](https://github.com/bsalem3/Safar-Browser/releases/latest).
@@ -122,6 +150,9 @@ Safar does not connect to any server of its own, but some features contact publi
 **Requirements:** Windows 10 / 11 (64-bit)
 
 > Windows SmartScreen may warn because the installer is not code-signed yet: click "More info" → "Run anyway".
+
+## Support Safar
+Safar is free. If you like it, you can support its development through [GitHub Sponsors](https://github.com/sponsors/bsalem3). The link is also in Settings → About.
 
 ## Feedback
 Open an [issue](https://github.com/bsalem3/Safar-Browser/issues) with your Safar version (Settings → About).
